@@ -1,0 +1,28 @@
+#!/bin/bash
+# cc-rs passes a Rust triple via --target, which zig rejects.
+# zig also splits -mcpu=neoverse-n1 on the hyphen; rewrite that to neoverse_n1.
+set -euo pipefail
+zig=${ZIG:-/tmp/zig/zig}
+args=()
+skip=0
+for arg in "$@"; do
+  if [[ $skip -eq 1 ]]; then
+    skip=0
+    continue
+  fi
+  case "$arg" in
+    --target=*|--target|-target)
+      if [[ "$arg" == "--target" || "$arg" == "-target" ]]; then
+        skip=1
+      fi
+      continue
+      ;;
+    *fix-cortex-a53-843419*)
+      # rustc passes this aarch64 erratum flag; zig's linker does not accept it.
+      continue
+      ;;
+  esac
+  arg=${arg/-mcpu=neoverse-/-mcpu=neoverse_}
+  args+=("$arg")
+done
+exec "$zig" cc -target aarch64-linux-gnu.2.39 "${args[@]}"

@@ -1,6 +1,6 @@
 # SQLite indexer persistence
 
-Status: design only. Implementation is Phase 2 (failing restart test first, then the store).
+Status: implemented on `dev` (Phase 2). In-memory maps remain the default. `--database` / YAML `database:` selects SQLite. Unit reopen test is green. Compose SIGKILL scenario is still red (no Docker in the build sandbox; `tests/bdd/run.sh` exits 1).
 
 ## Goal
 
@@ -110,7 +110,18 @@ Proposed remote path: `/var/lib/alto-indexer/indexer.sqlite` on a dedicated gp3 
 
 Upstream keeps every artifact until the process dies, which OOMs a `t4g.micro`. Restart-safety does not require infinite history. v1 still **defaults to keep-all** (`retain_heights=0`, `retain_views=0`) so a short BDD run cannot be surprised by pruning.
 
-Phase 2 measures encoded size per finalization at `block_size=0`. If `rate * bytes * 7 days` exceeds 70% of 30 GiB, Phase 3 turns on:
+Phase 2 measured empty-payload (`block_size=0`) encodings from the 4-of-4 MinSig fixture, which matches the devnet quorum:
+
+| artifact | encoded bytes |
+|---|---|
+| seed | 50 |
+| notarization | 234 |
+| finalization | 234 |
+| block | 103 |
+
+One finalized view that also uploaded its seed and notarization is about 621 bytes including the denormalized block row. At 1 view/s that is ~358 MiB over 7 days. 70% of a 30 GiB volume holds about 36 million such views, or ~60 views/s sustained for a week. A 100 ms leader delay is nearer 10 views/s (~3.8 GiB/week), so prune stays off. Phase 3 enables it only if a `t4g.micro` soak exceeds ~60 finalizations/s. Non-empty `block_size` multiplies the block (and the copies inside the certificates).
+
+If that happens, Phase 3 turns on:
 
 - `retain_views` — delete seed and notarization rows with `view < latest_finalized_view - retain_views` (default candidate 20_000)
 - `retain_heights` — delete finalization rows not in the newest N heights, then delete `blocks` whose digest is no longer referenced by a remaining notarization or finalization

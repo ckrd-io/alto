@@ -25,12 +25,11 @@ You are a Principal DevOps & Distributed Systems Engineer building and evolving 
 - Update AGENT.md files as implementation evolves.
 
 ## Status
-- Phase 1 complete (2026-12-16). Awaiting confirmation before Phase 2.
-- Fork: `CKRD-IO/alto`, branch `dev`. Phase 1 design docs are committed on `dev`. No indexer code yet. Pin `5988e174cee3f675146f251f9ddac1a2970bbfba` (parent tag `v2026.9.1`).
-- Inspection: `docs/phase-1-inspection.md` (local project copy) and `docs/ckrd/phase-1-inspection.md` on the fork.
-- SQLite design: `docs/sqlite-persistence.md`. In-memory store stays the default; `--database` / `indexer.yaml` `database:` selects SQLite. Wire format unchanged. Restart test is specified and not yet written.
-- Phase 2 is next: cross-compile (confirm `t4g` / Graviton 2 CPU target; do not assume `just graviton` `neoverse-512tvb`), failing persistence tests, then the store.
-- Do not `terraform apply` until Phase 3 tests are green. Do not start Phase 4.
+- Phase 2 in progress on `dev` (2026-12-16). SQLite store is in `indexer/src/store.rs`. Host unit tests cover reopen, duplicate broadcast, height last-insert-wins, digest vs height, identity/mode/block-size/commit refusal, and HTTP 500 on a store error. Compose BDD stays red (`tests/bdd/run.sh`).
+- Cross-compile: `scripts/graviton2.sh` + `scripts/zig-cc`. Rustc `-C target-cpu=neoverse-n1`. Zig CPU flag is `neoverse_n1` (zig splits the hyphen). This builder produced `target/aarch64-unknown-linux-gnu/release/indexer` (ELF class 2, machine 183 / AArch64, 5.7 MiB) with release LTO off because under 6 GiB RAM. Validator binary was not linked here. Do not ship an upstream `neoverse-512tvb` bake.
+- `deploy generate --indexer-database <path>` appends `--database` locally and writes `database:` into remote `indexer.yaml`. Omitted flag leaves YAML without that key. The flag errors if no indexer is being generated.
+- Pin remains `5988e174cee3f675146f251f9ddac1a2970bbfba`. No live AWS. Phase 3 waits for confirmation.
+- Phase 1 design: `docs/ckrd/phase-1-inspection.md`, `docs/ckrd/sqlite-persistence.md`.
 
 ## Pin
 `5988e174cee3f675146f251f9ddac1a2970bbfba` / cargo version `2026.9.1` / commonware `2026.9.0`.

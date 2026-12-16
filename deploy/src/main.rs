@@ -94,6 +94,9 @@ struct IndexerConfig {
     certificate_mode: CertificateMode,
     block_size: u32,
     explorer: ExplorerConfig,
+    /// Present only when `deploy generate --indexer-database` is set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    database: Option<String>,
 }
 
 #[derive(serde::Serialize)]
@@ -325,6 +328,13 @@ fn command() -> Command {
                         .required(true)
                         .value_parser(value_parser!(String)),
                 )
+                .arg(
+                    Arg::new("indexer_database")
+                        .long("indexer-database")
+                        .required(false)
+                        .help("SQLite path for the indexer. Local mode appends --database to the printed command. Remote mode writes database into indexer.yaml. Requires an indexer.")
+                        .value_parser(value_parser!(String)),
+                )
                 .subcommand(Command::new("local").about("Generate configuration files for local deployment")
                     .arg(
                         Arg::new("start_port")
@@ -453,6 +463,7 @@ fn run(matches: ArgMatches) {
                 std::process::exit(2);
             });
             let output = sub_matches.get_one::<String>("output").unwrap().clone();
+            let indexer_database = sub_matches.get_one::<String>("indexer_database").cloned();
             match sub_matches.subcommand() {
                 Some(("local", sub_matches)) => generate_local(
                     sub_matches,
@@ -472,6 +483,7 @@ fn run(matches: ArgMatches) {
                     signature_threads,
                     leader,
                     output,
+                    indexer_database,
                 ),
                 Some(("remote", sub_matches)) => generate_remote(
                     sub_matches,
@@ -491,6 +503,7 @@ fn run(matches: ArgMatches) {
                     signature_threads,
                     leader,
                     output,
+                    indexer_database,
                 ),
                 _ => {
                     eprintln!("Invalid subcommand. Use 'local' or 'remote'.");
@@ -539,10 +552,15 @@ fn generate_local(
     signature_threads: usize,
     leader: Leader,
     output: String,
+    indexer_database: Option<String>,
 ) {
     // Extract arguments
     let start_port = *sub_matches.get_one::<u16>("start_port").unwrap();
     let configured_indexers = parse_indexers(sub_matches.get_one::<String>("indexers"));
+    if indexer_database.is_some() && configured_indexers.is_empty() {
+        error!("--indexer-database requires --indexers");
+        std::process::exit(2);
+    }
 
     // Resolve relative output paths from the working directory.
     let current_dir = std::env::current_dir().unwrap();
@@ -679,8 +697,12 @@ fn generate_local(
         for url in &configured_local_indexers {
             if let Some(port) = local_indexer_port(url) {
                 let certificate_mode = leader.certificate_mode().as_str();
+                let database = indexer_database
+                    .as_deref()
+                    .map(|path| format!(" --database {path}"))
+                    .unwrap_or_default();
                 let command = format!(
-                    "cargo run --bin indexer -- --port {port} --identity {identity} --certificate-mode {certificate_mode} --block-size {block_size}"
+                    "cargo run --bin indexer -- --port {port} --identity {identity} --certificate-mode {certificate_mode} --block-size {block_size}{database}"
                 );
                 println!("{url}: {command}");
             }
@@ -729,6 +751,7 @@ fn generate_remote(
     signature_threads: usize,
     leader: Leader,
     output: String,
+    indexer_database: Option<String>,
 ) {
     // Extract arguments
     let regions = sub_matches
@@ -750,6 +773,10 @@ fn generate_remote(
         .unwrap();
     let dashboard = sub_matches.get_one::<String>("dashboard").unwrap().clone();
     let deploy_indexer = sub_matches.get_flag("indexer");
+    if indexer_database.is_some() && !deploy_indexer {
+        error!("--indexer-database requires --indexer");
+        std::process::exit(2);
+    }
     let mut configured_indexers = parse_indexers(sub_matches.get_one::<String>("indexers"));
     let unique_regions = regions.iter().fold(Vec::new(), |mut unique, region| {
         if !unique.contains(region) {
@@ -920,6 +947,7 @@ fn generate_remote(
                 participants,
                 locations,
             },
+            database: indexer_database,
         }
     });
 
@@ -1473,6 +1501,8 @@ signature_threads: 1
                     "1000",
                     "--leader-optimistic-views",
                     "48",
+                    "--indexer-database",
+                    "/var/lib/alto-indexer/indexer.sqlite",
                 ]);
             }
             args.extend([
@@ -1513,6 +1543,14 @@ signature_threads: 1
             assert_eq!(participants.len(), 4);
             assert_eq!(locations.len(), 4);
             assert_eq!(indexer["certificate_mode"], certificate_mode);
+            if mode == "stable" {
+                assert_eq!(
+                    indexer["database"].as_str(),
+                    Some("/var/lib/alto-indexer/indexer.sqlite")
+                );
+            } else {
+                assert!(indexer.get("database").is_none());
+            }
             for (participant, validator) in participants.iter().zip(&validators) {
                 assert_eq!(participant, &validator["name"]);
                 let config: alto_chain::Config = serde_yaml::from_str(

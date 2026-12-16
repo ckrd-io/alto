@@ -48,6 +48,10 @@ struct Args {
     #[clap(long, conflicts_with = "config")]
     block_size: Option<u32>,
 
+    /// SQLite file. Omit to keep the in-memory indexer.
+    #[clap(long, conflicts_with = "config")]
+    database: Option<PathBuf>,
+
     /// Accepted because the deployer starts every binary with `--hosts`. The indexer does not use it.
     #[clap(long, conflicts_with = "identity")]
     hosts: Option<PathBuf>,
@@ -64,6 +68,8 @@ struct DeployerConfig {
     certificate_mode: CertificateMode,
     block_size: u32,
     explorer: ExplorerConfig,
+    #[serde(default)]
+    database: Option<PathBuf>,
 }
 
 #[derive(Deserialize)]
@@ -80,6 +86,7 @@ struct Settings {
     identity: String,
     certificate_mode: CertificateMode,
     block_size: Option<u32>,
+    database: Option<PathBuf>,
     explorer: ExplorerConfig,
     explorer_mode: &'static str,
 }
@@ -93,6 +100,7 @@ fn load_settings(args: Args) -> Result<Settings, Box<dyn std::error::Error>> {
             identity: config.identity,
             certificate_mode: config.certificate_mode,
             block_size: Some(config.block_size),
+            database: config.database,
             explorer: config.explorer,
             explorer_mode: "public",
         });
@@ -108,6 +116,7 @@ fn load_settings(args: Args) -> Result<Settings, Box<dyn std::error::Error>> {
             .expect("clap requires --certificate-mode when --config is absent")
             .parse()?,
         block_size: args.block_size,
+        database: args.database,
         explorer: ExplorerConfig {
             name: "Local Indexer".to_string(),
             description: "An Alto indexer running on this machine.".to_string(),
@@ -194,6 +203,14 @@ async fn serve<C: Scheme>(
     if let Some(block_size) = settings.block_size {
         indexer = indexer.with_block_size(block_size);
     }
+    if let Some(database) = &settings.database {
+        indexer = indexer.with_database(
+            database,
+            &settings.identity,
+            settings.certificate_mode.as_str(),
+            settings.block_size,
+        )?;
+    }
     let indexer = Arc::new(indexer);
     let app = Api::new(indexer)
         .router()
@@ -272,6 +289,7 @@ mod tests {
             identity: "abcd".to_string(),
             certificate_mode: CertificateMode::Standard,
             block_size: Some(0),
+            database: None,
             explorer: serde_yaml::from_str::<ExplorerConfig>(
                 r#"
 name: Live Cluster

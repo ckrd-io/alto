@@ -19,4 +19,6 @@ All green before live apply. Verify SQLite schema and restart resilience.
 - `.tftest.hcl` is Phase 3. No LocalStack apply in Phase 1.
 
 ## Status
-No test code yet. Phase 2 starts red.
+- Phase 2 unit tests live in `indexer/src/lib.rs` (`sqlite_persists_across_reopen`, `sqlite_open_refuses_a_different_database`, `sqlite_store_failure_is_http_500`). In-memory tests stay. Reopen drops the `rusqlite` connection (the in-process stand-in for SIGKILL; this sandbox has no Docker to kill a container).
+- `tests/bdd/run.sh` is the compose gate. It exits 1 when docker is missing and also exits 1 when docker exists but the scenario is unwritten. Do not treat that script as a pass.
+- `.tftest.hcl` is still Phase 3. No LocalStack apply.

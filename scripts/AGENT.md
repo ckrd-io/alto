@@ -7,4 +7,7 @@
 - Upstream pin/sync: `5988e174cee3f675146f251f9ddac1a2970bbfba`.
 
 ## Status
-No scripts yet. Phase 1 locked the generate shape in `docs/phase-1-inspection.md`. Flag values for 1 GiB are a hypothesis until Phase 2 measures RSS.
+- `scripts/graviton2.sh` cross-compiles `alto-indexer` for `aarch64-unknown-linux-gnu` with rustc `-C target-cpu=neoverse-n1`. `scripts/zig-cc` is the C compiler and linker (zig 0.15). It drops cc-rs `--target=<rust-triple>`, rewrites `-mcpu=neoverse-n1` to zig's `neoverse_n1`, and drops rustc's `--fix-cortex-a53-843419` (zig ld rejects it).
+- On a builder with under 6 GiB free, the script turns release LTO off. The ISA is still `neoverse-n1`. CI with more RAM can set `CARGO_PROFILE_RELEASE_LTO=true`.
+- `deploy generate --indexer-database` is implemented in `deploy/src/main.rs` (not a separate wrapper). Omitted flag does not add `database:` to `indexer.yaml`.
+- 1 GiB thread settings are still a hypothesis. RSS was not measured on Graviton hardware in this sandbox.
