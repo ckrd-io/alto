@@ -1,0 +1,5 @@
+bucket         = "ckrd-alto-tfstate"
+key            = "dev/terraform.tfstate"
+region         = "us-east-1"
+dynamodb_table = "ckrd-alto-tflock"
+encrypt        = true

@@ -1,0 +1,13 @@
+[Unit]
+Description=Fetch Alto configuration from SSM
+After=network-online.target
+Wants=network-online.target
+Before=alto-validator.service alto-indexer.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/alto-config
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

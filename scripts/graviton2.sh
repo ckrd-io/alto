@@ -20,4 +20,5 @@ if [ "${mem_kb:-0}" -lt 6000000 ] && [ -z "${CARGO_PROFILE_RELEASE_LTO:-}" ]; th
   export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
 fi
 cd "$root"
-cargo build --release --target aarch64-unknown-linux-gnu -p alto-indexer "$@"
+pkg=${PACKAGE:-alto-indexer}
+cargo build --release --target aarch64-unknown-linux-gnu -p "$pkg" "$@"

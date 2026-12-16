@@ -1,0 +1,17 @@
+#cloud-config
+write_files:
+  - path: /etc/alto/env
+    permissions: "0640"
+    content: |
+      ALTO_ROLE=${role}
+      ALTO_CONFIG_PARAM=${config_param}
+      ALTO_HOSTS_PARAM=/alto/dev/hosts.yaml
+      ALTO_MOUNT=${mount}
+%{ if prometheus != "" ~}
+  - path: /etc/prometheus/prometheus.yml
+    permissions: "0644"
+    content: |
+      ${indent(6, prometheus)}
+%{ endif ~}
+runcmd:
+  - /usr/local/sbin/alto-boot

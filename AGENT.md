@@ -25,11 +25,10 @@ You are a Principal DevOps & Distributed Systems Engineer building and evolving 
 - Update AGENT.md files as implementation evolves.
 
 ## Status
-- Phase 2 in progress on `dev` (2026-12-16). SQLite store is in `indexer/src/store.rs`. Host unit tests cover reopen, duplicate broadcast, height last-insert-wins, digest vs height, identity/mode/block-size/commit refusal, and HTTP 500 on a store error. Compose BDD stays red (`tests/bdd/run.sh`).
-- Cross-compile: `scripts/graviton2.sh` + `scripts/zig-cc`. Rustc `-C target-cpu=neoverse-n1`. Zig CPU flag is `neoverse_n1` (zig splits the hyphen). This builder produced `target/aarch64-unknown-linux-gnu/release/indexer` (ELF class 2, machine 183 / AArch64, 5.7 MiB) with release LTO off because under 6 GiB RAM. Validator binary was not linked here. Do not ship an upstream `neoverse-512tvb` bake.
-- `deploy generate --indexer-database <path>` appends `--database` locally and writes `database:` into remote `indexer.yaml`. Omitted flag leaves YAML without that key. The flag errors if no indexer is being generated.
-- Pin remains `5988e174cee3f675146f251f9ddac1a2970bbfba`. No live AWS. Phase 3 waits for confirmation.
-- Phase 1 design: `docs/ckrd/phase-1-inspection.md`, `docs/ckrd/sqlite-persistence.md`.
+- Phase 3 plans are on `dev` (2026-12-16). `terraform test` is green for `infra/bootstrap` and `infra/envs/dev` (`command = plan`, `init -backend=false`). `packer validate packer/alto.pkr.hcl` is green after `packer init`. No `terraform apply`. No AMI publish.
+- Compose BDD (`tests/bdd/run.sh`) and LocalStack (`tests/terraform/localstack.sh`) stay red. This sandbox has no Docker. `scripts/phase3-check.sh` does not treat that absence as a Terraform pass, and it does not hide a Terraform or Packer failure. Do not start Phase 4 until those two gates are actually green.
+- Cross-compile: both ELFs are `aarch64-unknown-linux-gnu`, machine 183. Indexer 5.7 MiB, validator 25 MiB, built with `scripts/graviton2.sh` (`PACKAGE=alto-validator` for the validator). Release LTO was off because the builder has under 6 GiB RAM. CPU is `neoverse-n1`, not upstream `neoverse-512tvb`. Explorer assets are not embedded; `GET /` will 404 until `explorer/build` exists and the indexer is rebuilt.
+- Pin remains `5988e174cee3f675146f251f9ddac1a2970bbfba`. Phase 1 design: `docs/ckrd/phase-1-inspection.md`, `docs/ckrd/sqlite-persistence.md`.
 
 ## Pin
 `5988e174cee3f675146f251f9ddac1a2970bbfba` / cargo version `2026.9.1` / commonware `2026.9.0`.

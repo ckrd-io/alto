@@ -1,0 +1,12 @@
+[Unit]
+Description=Mount the indexer EBS volume
+After=dev-nvme1n1.device
+Before=alto-indexer.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/alto-mount
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

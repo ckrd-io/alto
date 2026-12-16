@@ -7,7 +7,8 @@
 - Upstream pin/sync: `5988e174cee3f675146f251f9ddac1a2970bbfba`.
 
 ## Status
-- `scripts/graviton2.sh` cross-compiles `alto-indexer` for `aarch64-unknown-linux-gnu` with rustc `-C target-cpu=neoverse-n1`. `scripts/zig-cc` is the C compiler and linker (zig 0.15). It drops cc-rs `--target=<rust-triple>`, rewrites `-mcpu=neoverse-n1` to zig's `neoverse_n1`, and drops rustc's `--fix-cortex-a53-843419` (zig ld rejects it).
-- On a builder with under 6 GiB free, the script turns release LTO off. The ISA is still `neoverse-n1`. CI with more RAM can set `CARGO_PROFILE_RELEASE_LTO=true`.
-- `deploy generate --indexer-database` is implemented in `deploy/src/main.rs` (not a separate wrapper). Omitted flag does not add `database:` to `indexer.yaml`.
-- 1 GiB thread settings are still a hypothesis. RSS was not measured on Graviton hardware in this sandbox.
+- `scripts/graviton2.sh` cross-compiles one cargo package (`PACKAGE`, default `alto-indexer`) for `aarch64-unknown-linux-gnu` with rustc `-C target-cpu=neoverse-n1`. `scripts/zig-cc` is the C compiler and linker (zig 0.15). It drops cc-rs `--target=<rust-triple>`, rewrites `-mcpu=neoverse-n1` to zig's `neoverse_n1`, and drops rustc's `--fix-cortex-a53-843419`.
+- On a builder with under 6 GiB free, the script turns release LTO off. The ISA is still `neoverse-n1`. Both the indexer and `PACKAGE=alto-validator` finished that way on 2026-12-16.
+- `scripts/devnet-generate.sh` prints the official generate command and refuses to write inside the repo. `ALTO_GENERATE=1` runs it. Remote is the default. `ALTO_GENERATE_MODE=local` uses start-port 3000 and `http://127.0.0.1:8080:4`.
+- `scripts/phase3-check.sh` runs bootstrap and dev `terraform test` plus `packer validate`. Without Docker it prints that compose and LocalStack stay red and does not fail for that alone. With Docker it runs both gates and they must pass. It never applies.
+- `deploy generate --indexer-database` stays in `deploy/src/main.rs`. 1 GiB thread settings are still a hypothesis. RSS was not measured on Graviton hardware.

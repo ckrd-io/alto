@@ -1,0 +1,11 @@
+[Unit]
+Description=2 GiB swapfile for t4g.micro
+Before=alto-validator.service alto-indexer.service prometheus.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/alto-swap
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

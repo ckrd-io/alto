@@ -1,0 +1,13 @@
+[Unit]
+Description=Alto indexer
+After=network-online.target alto-config.service alto-mount.service alto-swap.service
+Requires=alto-config.service alto-mount.service
+
+[Service]
+ExecStart=/usr/local/bin/indexer --config /etc/alto/config.yaml --hosts /etc/alto/hosts.yaml
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=1048576
+
+[Install]
+WantedBy=multi-user.target

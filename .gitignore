@@ -6,3 +6,15 @@ target
 /.docker-cache
 /test
 /types/pkg
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+override.tf
+override.tf.json
+*.auto.tfvars
+!*.auto.tfvars.example
+packer/manifest.json
+explorer/build
+explorer/node_modules
+

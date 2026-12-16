@@ -19,6 +19,8 @@ All green before live apply. Verify SQLite schema and restart resilience.
 - `.tftest.hcl` is Phase 3. No LocalStack apply in Phase 1.
 
 ## Status
-- Phase 2 unit tests live in `indexer/src/lib.rs` (`sqlite_persists_across_reopen`, `sqlite_open_refuses_a_different_database`, `sqlite_store_failure_is_http_500`). In-memory tests stay. Reopen drops the `rusqlite` connection (the in-process stand-in for SIGKILL; this sandbox has no Docker to kill a container).
-- `tests/bdd/run.sh` is the compose gate. It exits 1 when docker is missing and also exits 1 when docker exists but the scenario is unwritten. Do not treat that script as a pass.
-- `.tftest.hcl` is still Phase 3. No LocalStack apply.
+- Phase 2 unit tests remain in `indexer/src/lib.rs`. Reopen drops the `rusqlite` connection (in-process stand-in for SIGKILL).
+- Phase 3 plan tests: `infra/bootstrap/tests/oidc.tftest.hcl`, `infra/envs/dev/tests/topology.tftest.hcl`. Both passed with `terraform test` (mock provider, plan only).
+- `tests/bdd/run.sh` is the compose gate: local `deploy generate`, one ubuntu:24.04 arm64 container, host network, SIGKILL the indexer, compare `GET /finalization/latest`. It exits 1 without Docker, without both aarch64 binaries, or if `GET /` is not 200 (explorer not embedded). Do not treat it as a pass here.
+- `tests/terraform/localstack.sh` always exits 1. It does not run `tflocal`. That is intentional. Mock `terraform test` is not a LocalStack apply.
+- Gate for Phase 4: compose green and a real LocalStack apply green. Neither is green.

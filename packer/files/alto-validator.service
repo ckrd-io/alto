@@ -1,0 +1,13 @@
+[Unit]
+Description=Alto validator
+After=network-online.target alto-config.service alto-swap.service
+Requires=alto-config.service
+
+[Service]
+ExecStart=/usr/local/bin/validator --hosts /etc/alto/hosts.yaml --config /etc/alto/config.yaml
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=1048576
+
+[Install]
+WantedBy=multi-user.target
