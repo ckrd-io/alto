@@ -1,119 +1,87 @@
 # Container test program
 
-Date: 2026-12-16. Source reviewed: [0mm-mark/paperclip-dev](https://github.com/0mm-mark/paperclip-dev) `main` (layout in `REPO_LAYOUT.md`, shims in `bin/`, acceptance in `tests/bats`, `tests/shellspec`, `features/`, container contract in the vendored `0mm-containers/docs/adr/0001-container-contract-testing.md`). This file is the program. It does not apply AWS, publish an AMI, or vendor an upstream tree.
+Date: 2026-12-16, revised the same day. paperclip-dev was read so this repo can adopt what fits. It is not imported, not subrepo'd, and not a source of tests.
 
-Phase 4 stays closed until the devnet scenario and the LocalStack scenario are actually green. `terraform test` with `mock_provider` is not one of those scenarios.
+Phase 4 stays closed until Alto's own devnet scenario and LocalStack scenario are green. `terraform test` with `mock_provider` is not one of those scenarios.
 
-## What was evaluated
+## What paperclip-dev shows
 
-paperclip-dev runs project tools through `bin/` shims. `bin/_run` is rootless Podman: same-path mounts for the repo, cwd, and `TMPDIR`, caller env forwarded, `--userns keep-id`, `--network host`, and a watcher that `podman rm -f` the container if the shim dies. `bin/python` and `bin/shellcheck` are that shim. `bin/bats` and `bin/shellspec` are symlinks into gitignored `cache/`, filled by `0mm-containers/bin/install-dev-tools`. `bin/git-subrepo` execs `cache/git-subrepo` and exits if the cache is missing.
+[0mm-mark/paperclip-dev](https://github.com/0mm-mark/paperclip-dev) `main` is a host of thin shims. `bin/_run` is rootless Podman with same-path mounts, the caller's environment, `--network host`, and a watcher that removes the container if the shim is killed. `bin/bats` and `bin/shellspec` are links into a gitignored `cache/` filled by `0mm-containers/bin/install-dev-tools`. Upstream trees are git subrepos (`method = merge` in `.gitrepo`). There are three copies of `0mm-containers`: at the root, under `ckrd-mesh/`, and under `ckrd-vps/`.
 
-Upstream trees are git subrepos, not submodules. `0mm-containers/.gitrepo`, `ckrd-mesh/.gitrepo`, and `ckrd-vps/.gitrepo` record remote, branch, commit, parent, `method = merge`. `ckrd-mesh` and `ckrd-vps` each carry another `0mm-containers`.
+Its `.feature` files are not executed. Lock 1 of `docs/grills/2026-10-29-gherkin-acceptance-layer.md` parks behave and cucumber. A scenario counts only through a `# Maps:` / `# Scenario:` comment. Their 2026-10-29 count was about 19% of unique scenarios matching a test title. `tests/bats/conventions.bats` and `tests/shellspec/spec/conventions_spec.sh` assert the same slug, image, and port, and the bats file required the checkout directory to be named `paperclip-dev`. `githooks/pre-commit` runs the whole suite (they measured 81s warm). `0mm-containers/terraform/TESTING.md` still says to `sudo` or `apt-get install bats`.
 
-Gherkin under `features/` is the spec. bats and shellspec are the executable layer. There is no cucumber, behave, or godog config. A test counts as covering a scenario only when the file has `# Maps:` and the test has `# Scenario: <exact title>`, and (after their T3) no surviving bash mutant. Their 2026-10-29 research measured that: 54 of 127 `.feature` files are the same `0mm-containers` tree three times; of the unique scenarios, about 19% matched a test title. Lock 1 of `docs/grills/2026-10-29-gherkin-acceptance-layer.md` parks a real runner until a later e2e slice. `ckrd-vps/docs/testing.md` says "no cucumber runtime".
+`bin/_run` is the older, looser shape. The shared dispatcher already lives in [0MM-Network/0mm-containers](https://github.com/0MM-Network/0mm-containers) as `bin/0mm-run` (ADR 0002, still marked Proposed). It refuses privileged, extra caps, host network, and arbitrary volume flags. Images are `name@sha256:<64 hex>`. The podman floor is `--rm --userns=keep-id --cap-drop=all --security-opt=no-new-privileges --read-only`, network `none` unless the manifest says `pasta` or `slirp4netns`, and the only project mount is `$PWD:/work`. `test/unit/0mm_run_contract.bats` is that contract. It stays in that repo. This repo does not copy it.
 
-`0mm-containers` ADR 0001 splits image work into shim smoke (bash) and in-guest contract (Node Testcontainers on the rootless Podman socket, Goss 0.4.9 executed inside the guest, never baked into the image). `0mm-containers/terraform/TESTING.md` contradicts that: it says `git clone bats-core` and `sudo ./install.sh /usr/local`, or `apt-get install bats`.
+## Rule
 
-`scripts/test-all.sh` sets `PATH` to the repo shims plus `/usr/bin:/bin` and fails if `bats`, `shellspec`, `terraform` (`tofu`), `packer`, or `aws` resolve outside the tree. `githooks/pre-commit` runs that full suite. They measured 81s warm and 90s cold, and slice F7 says that cost is unpaid design work. `features/tooling-local-ci-runner.feature` says that inside the CI container, `./bin/bats` must not call Podman at all.
+Adopt the idea. Write the test that this repo needs. Do not paste theirs.
 
-## Verdict
-
-Copy the discipline. Do not copy the tree.
-
-| Keep | Refuse |
+| Adopt, rewritten here | Do not take |
 |---|---|
-| Fail closed. Missing engine, image, or cache is exit non-zero, with the next command named. `bin/npx` exits 2 rather than quietly calling a host tool. | Importing paperclip-dev, ckrd-mesh, or ckrd-vps. Each nests a full `0mm-containers`, including the opencode/gsd artifact tree. |
-| `bin/_run` for CLI tools: same-path mounts, env forward, `keep-id`, orphan reaper. | `--network host` for the four-validator harness. paperclip uses it so a CLI sees host ports. Alto's current `tests/bdd/docker-compose.yml` also uses host networking, inside one `ubuntu:24.04` container. That cannot show peering, and a SIGKILL there is a process kill in a shared netns, not a node kill. |
-| git subrepo when an upstream git tree is incorporated. Submodules stay banned. `.gitrepo` is the pin. | Subrepo of `0MM-Network/0mm-containers` into this fork. The blob is the wrong product (agent images, a systemd-in-systemd terraform lab, an ecs-api example). `terraform/TESTING.md` is a host-install path this program forbids. |
-| bats for script contracts. shellspec for pure bash functions. Do not assert the same fact in both. | Directory-name conventions. `tests/bats/conventions.bats` required the checkout to be named `paperclip-dev` (their F1). Derive the root with `git rev-parse --show-toplevel`. |
-| Goss only inside a guest, never in the AMI or the indexer image. Secrets and generate output stay on a tmp dir outside the repo. | Treating `# Maps:` comments as the acceptance test. Their own count was 19% title match, and lock 1 left the `.feature` files unexecuted. This repo's gate is HTTP bytes after SIGKILL. A comment cannot fail that. |
-| Fast suite vs slow suite. | A pre-commit hook that runs cargo, qemu, or compose. Their F7 already shows a full suite on every commit is the wrong default. |
-| One image, role selected outside it. paperclip has one Paperclip image; this repo already has one Packer AMI. | The `0mm-containers/terraform` Containerfile (rootful systemd, nested Podman, LocalStack as a login service). LocalStack for Alto is the pinned official image, started by the scenario, torn down by the scenario. |
+| Fail closed, and name the next command. | paperclip-dev, ckrd-mesh, or ckrd-vps as a subrepo or a copy. |
+| Red executable check, then the change that turns it green. | Their `.feature` files, `conventions.bats`, grok-bot tests, or `# Maps:` comments as a substitute for a failure. |
+| git subrepo, never a submodule, when an upstream tree is incorporated. One copy. | A second subrepo of bats-core, shellspec, or git-subrepo. `install-dev-tools` already fetches those into `cache/` inside `0mm-containers`. |
+| Fast suite separate from the devnet suite. | Their pre-commit running cargo, qemu, or the devnet. |
+| Generate output and keys outside the repo. | `bin/_run`. `0mm-run` replaced it. Copying `_run` would fork the dispatcher. |
+| Private network for the four validators. Publish indexer `:8080` only. | `tests/bdd/docker-compose.yml`'s one container on the host network. A SIGKILL there is not a node kill. |
 
-`tests/terraform/localstack.sh` is not a red test. It exits 1 even when Docker exists. A red test names a behavior that an implementation can turn green. That script cannot.
+## Sharing
 
-## Alto constraints the program does not relax
+Common container functionality belongs to `0MM-Network/0mm-containers` unless some other repo already owns it. The sequence is fixed:
 
-- Branch `dev` only. Pin `5988e174cee3f675146f251f9ddac1a2970bbfba`. No live `terraform apply`, no `packer build`, until the two gates below are green.
-- `deploy generate` remains the key path. Generated YAML stays out of the repo (`scripts/devnet-generate.sh` already refuses an in-repo output).
-- Validator and indexer under test are the `neoverse-n1` ELFs, machine 183. An x86 host runs them only with qemu user-static. Do not switch the scenario to host-arch binaries to make it pass.
-- P2P stays on a private network. The scenario publishes indexer `:8080` and nothing else to the host.
-- Thread numbers and retention stay a hypothesis until measured. This program does not retune them.
+1. Open an issue on that repo describing the missing behavior.
+2. Implement it there, with that repo's tests.
+3. In this repo, `git subrepo pull tools/0mm-containers` (the path is created on the first clone, and only then).
 
-## Three runners, three jobs
+No issue is open. Nothing this repo needs is missing upstream yet:
 
-| Runner | Executes | Does not execute |
+- Tool bootstrap is `bin/install-dev-tools` (bats, shellspec, git-subrepo under `cache/`).
+- A containerized CLI is a manifest passed to `bin/0mm-run`, not a new shim.
+- The four-validator harness is not common. It knows Alto's generate flags, ports `3000`/`4545`/`8080`, the sqlite path, and a SIGKILL of one container. It stays in this repo. Do not ask `0mm-run` to grow a podman socket mount or `--network host` for it. ADR 0002 refuses both.
+
+`tools/0mm-containers` is added in the slice that first runs `install-dev-tools` or `0mm-run`. Not before. Not nested. `terraform/TESTING.md`'s apt install is an upstream doc bug. File it only if a slice here actually follows that file. Do not "fix" it by copying the file into Alto.
+
+`0mm-run` exits 2 when the caller is root or podman is rootful. That is upstream behavior. Do not patch it in this tree.
+
+## Tests that belong here
+
+| Test | Asserts | Runner |
 |---|---|---|
-| Gherkin, via behave in a test image | Outside behavior: generate, start, `GET /health`, `GET /`, `GET /finalization/latest`, SIGKILL, same bytes, websocket has no pre-kill frame. LocalStack apply of the dev plans. | Bash unit assertions. Terraform plan math (that stays `.tftest.hcl`). |
-| bats | Script contracts: `devnet-generate.sh` refuses the repo root, `phase3-check.sh` does not apply, shims fail closed, `PATH` does not escape `bin/`. | The consensus scenario. |
-| shellspec | Pure functions once a `lib/` exists (image name, port, CIDR constants). | Process lifecycle. |
+| `features/devnet.feature` scenario "finalized bytes survive SIGKILL" | Local generate, 4 peers, 1 bootstrapper, stable leader, sqlite indexer, `GET /health` and `GET /` are 200, `GET /finalization/latest` bytes survive SIGKILL of the indexer container, a new websocket gets no pre-kill frame. | bats in this repo. The `@test` title is the scenario title. |
+| `features/localstack.feature` | `terraform apply` of `infra/envs/dev` against LocalStack creates four VPCs and six peerings, then destroys them. State stays in the scenario tmp dir. | bats in this repo. |
+| Script contracts | `scripts/devnet-generate.sh` refuses an in-repo output. `scripts/phase3-check.sh` has no `terraform apply`. `scripts/graviton2.sh` sets `neoverse-n1` and does not set `neoverse-512tvb`. | bats. |
+| Plan tests already on `dev` | `infra/bootstrap/tests/oidc.tftest.hcl`, `infra/envs/dev/tests/topology.tftest.hcl`. | `terraform test`. |
 
-behave is the runner paperclip's own research ranked first for a bash-plus-HTTP boundary, and it is the one that makes `.feature` files executable. It lives in `oci/test`, not in `Cargo.toml`. cucumber-rs would add a crate next to the consensus pin. Shellkin cannot represent tags. cucumber-js would revive a Node toolchain this repo does not have. shellspec is not a Gherkin runner (its author says so; paperclip recorded that).
+shellspec is not added until this repo has a pure bash function worth isolating. It must not repeat a bats assertion. behave, cucumber-js, and cucumber-rs are not added. Two scenarios do not justify a new language, and a runner inside `0mm-run` cannot see the podman socket without an upstream contract change this program refuses.
 
-Do not duplicate a scenario as a bats `@test` and a shellspec `It`. The feature is the scenario. bats may assert that `bin/behave` is the thing that runs it.
+`tests/terraform/localstack.sh` is not a red test. It exits 1 even when an engine exists, so it cannot turn green. The LocalStack bats replaces it. Until that bats exists, the script stays as a known stub.
 
-## Incorporation
+## Constraints that do not move
 
-| Upstream | How | Path |
-|---|---|---|
-| bats-core | `git subrepo` | `tools/bats-core` |
-| shellspec | `git subrepo` | `tools/shellspec` |
-| git-subrepo | `git subrepo` | `tools/git-subrepo` |
-| behave | pip pin in `oci/test/Containerfile` | not a git tree |
-| commonware alto | already this fork | repo root. Do not wrap it in a subrepo |
-| paperclip-dev, 0mm-containers, ckrd-mesh, ckrd-vps | not incorporated | — |
-
-First fetch of git-subrepo itself is a clone, then immediately `git subrepo` so the pin is `.gitrepo` and not an untracked checkout. No `.gitmodules`. `bin/bats` execs `tools/bats-core/bin/bats`. `bin/shellspec` execs `tools/shellspec/shellspec`. They are not copied into `cache/` and they are not installed under `/usr/local`.
-
-`bin/git-subrepo` fails closed with the init command when `tools/git-subrepo/lib/git-subrepo` is absent. Push and pull of a subrepo happen only on `dev`.
-
-## Engine
-
-Podman is the engine, rootless on Mark's hosts. `bin/_run` accepts `podman` or, only if `ALTO_ENGINE=docker` is set, Docker. Default is podman. The shim does not fall through to a host binary.
-
-Two networks:
-
-- CLI shims (`terraform`, `packer`, `shellcheck`, `behave`) use `bin/_run` with the orphan reaper. They may use host networking so `terraform test` can reach nothing it does not already reach; they do not mount a cloud credential directory.
-- The devnet uses a Podman network `alto-devnet`. Four validator containers and one indexer container. No host network. Ports: indexer 8080 published; P2P 4545 only on `alto-devnet`. Generate dir and sqlite dir are tmp dirs, mode 0700, removed on exit.
-
-`bin/terraform` and `bin/packer` are shims onto pinned images (`hashicorp/terraform:1.11.4`, `hashicorp/packer:1.11.2`, both already the versions that passed Phase 3). A hermetic check fails if `command -v terraform` is `/usr/local/bin/terraform`. Until those shims exist, that check is red on purpose. The Rust toolchain stays a host exception, named in the check's allowlist (`cargo`, `rustc`, `zig`). It is not shimmed in this program.
-
-## Suites
-
-| Script | Contents | When |
-|---|---|---|
-| `scripts/test-fast.sh` | bats, shellspec, `terraform test` (both roots), `packer validate` | pre-commit, and every push |
-| `scripts/test-devnet.sh` | `bin/behave features/` persistence scenario | before Phase 4, not on every commit |
-| `scripts/test-localstack.sh` | `bin/behave features/localstack.feature` | before Phase 4, not on every commit |
-
-`scripts/phase3-check.sh` becomes a caller of `test-fast.sh` plus a pointer at the two slow suites. It must not print "stay red" and exit 0 once those suites exist. Absence of an engine fails `test-devnet.sh` and `test-localstack.sh`. It does not fail `test-fast.sh`.
-
-`githooks/pre-commit` runs `test-fast.sh` only. Unset `GIT_DIR` and `GIT_INDEX_FILE` before any nested git (paperclip learned this the hard way in `githooks/pre-commit`).
+- Branch `dev` only. Pin `5988e174cee3f675146f251f9ddac1a2970bbfba`. No live apply and no `packer build` until both scenarios are green.
+- `deploy generate` stays the key path. YAML it writes is not committed.
+- The binaries under test are the `neoverse-n1` ELFs (machine 183). An x86 host runs them with qemu. Do not swap in host-arch binaries to pass.
+- Explorer `GET /` stays 404 until `explorer/build` is produced and the indexer is relinked. That relink is part of making the devnet scenario green, not a later cleanup.
+- Thread counts and retention stay a hypothesis.
 
 ## Slices
 
-Each slice lands a failing executable check first, then the implementation that turns that check green. Stop after the slice and show the red log and the green log. Do not start the next slice in the same push.
+Stop after each slice. Show the failing check, then the green check. Do not start the next slice in the same push.
 
-| Slice | Red first | Green when | Out |
-|---|---|---|---|
-| S0 | This document. | Reviewer accepts the refusals above. | No shims, no subrepo, no Podman. |
-| S1 | `features/devnet.feature` is the moved scenario from `tests/bdd/features/devnet.feature`. `bin/behave` is absent. `tests/bats/behave.bats` runs `bin/behave features/devnet.feature` and fails because the shim is missing. | `bin/behave` exists, the image builds, unimplemented steps fail the feature with the missing step names, not with "command not found". The old `tests/bdd/run.sh` path is still the Phase 3 stub and is not deleted in S1. | No validators started. |
-| S2 | `tests/bats/subrepo.bats` asserts `tools/bats-core/.gitrepo` and `tools/shellspec/.gitrepo` exist, `method = merge`, and no `.gitmodules`. Fails. | Those two subrepos are on `dev`. `bin/bats` and `bin/shellspec` exec them. `git submodule status` is empty. | No 0mm-containers. |
-| S3 | `tests/bats/shims.bats`: `bin/terraform version` equals 1.11.4 and its path is under `bin/`; same for packer 1.11.2; `bin/_run` with a missing engine exits non-zero and names the engine. | Shims and the orphan reaper. `scripts/test-fast.sh` runs bats, the existing `terraform test`, and `packer validate` through the shims. | No apply. Rustc still host. |
-| S4 | `features/devnet.feature` steps are implemented and fail on a missing `alto-devnet` network, or on `GET /finalization/latest` after SIGKILL. `tests/bdd/docker-compose.yml` is not the runner. | Four validator containers and one indexer on `alto-devnet`, official generate in a tmp dir, sqlite on a volume, SIGKILL of the indexer container, same finalization bytes, new websocket has no pre-kill frame, `GET /` is 200 (explorer embedded and indexer rebuilt). | No AWS. |
-| S5 | `features/localstack.feature`: `terraform apply` of `infra/envs/dev` against LocalStack creates the four VPCs and the six peerings, then destroys them. Replaces `tests/terraform/localstack.sh`. The new scenario fails closed if LocalStack is down. It must be possible to make it pass. | Apply and destroy are green against the pinned LocalStack image. State stays in the scenario tmp dir, not `ckrd-alto-tfstate`. | No real AWS account. |
-| S6 | Optional, after S4. `goss.yaml` for the node image: both binaries, `alto-boot`, unit files, datasource uid `PBFA97CFB590B2093`. Fails because Goss is not in the guest and not in the image. | Goss runs via `podman exec` from the test, binary mounted from `tools/`, not apt, not a Packer provisioner. | No AMI publish. |
+| Slice | Red first | Green when |
+|---|---|---|
+| S0 | This revision. | Accepted. No subrepo and no new test in this push. |
+| S1 | `git subrepo clone` of `0MM-Network/0mm-containers` into `tools/0mm-containers`. A bats file here, not upstream, fails because `scripts/devnet-generate.sh` is not yet invoked by a test that asserts an in-repo output is refused. | `.gitrepo` is present, `method = merge`, no `.gitmodules`. `tools/0mm-containers/bin/install-dev-tools` with `BTSTRP_ROOT` pointed at a tmp dir provides bats. The generate refusal test passes. No paperclip file is in the diff. |
+| S2 | A bats `@test` whose title is `finalized bytes survive SIGKILL` fails on the real assertion (missing network, or finalization bytes differ). | Four validator containers and one indexer on a private network, official generate in a tmp dir, sqlite on a volume, SIGKILL of the indexer container, same bytes, websocket has no pre-kill frame, `GET /` is 200. `tests/bdd/docker-compose.yml` is not the runner. |
+| S3 | A bats test applies `infra/envs/dev` to LocalStack and fails because the four VPCs are absent. | Apply then destroy is green. The always-exit-1 `localstack.sh` is deleted in this slice. |
+| S4 | Only if a CLI must run through `0mm-run` and the manifest schema cannot say it. The issue is opened before any local edit to `bin/0mm-run`. | The upstream change is merged and `git subrepo pull tools/0mm-containers` is the only diff under that path. |
 
-S4 is the compose gate. S5 is the LocalStack gate. Phase 4 does not start with either red.
-
-## Explorer
-
-S4 cannot go green while `GET /` is 404. `indexer/build.rs` embeds `explorer/build`, which is gitignored and empty. Before the SIGKILL assertion is meaningful, `npm run build:react` (or the full explorer build) must fill `explorer/build` and `PACKAGE=alto-indexer` must relink. That relink is part of S4's green, not a side quest after it.
+S2 and S3 are the Phase 4 gates. `scripts/test-fast.sh`, when it exists, runs the script-contract bats and the two `terraform test` roots. It does not run S2 or S3. A pre-commit hook, if added, runs `test-fast.sh` only.
 
 ## Non-goals
 
-- Bash mutation testing. paperclip's T3 is real and it is not on the path to `dev.ckrd.io`.
-- A self-hosted GitHub Actions runner. Their local-runner feature is an asioai concern.
-- Retuning `blocking-threads`, the storage pool, or retention.
-- Copying Grafana, Prometheus, or the AMI into the S4 network. Monitoring joins a later scenario once S4 is green.
+- Bash mutation testing.
+- A self-hosted GitHub runner.
+- Retuning pool sizes.
+- Putting Grafana into the S2 network.
 - Editing `main`.

@@ -29,7 +29,7 @@ You are a Principal DevOps & Distributed Systems Engineer building and evolving 
 - Compose BDD (`tests/bdd/run.sh`) and LocalStack (`tests/terraform/localstack.sh`) stay red. This sandbox has no Docker. `scripts/phase3-check.sh` does not treat that absence as a Terraform pass, and it does not hide a Terraform or Packer failure. Do not start Phase 4 until those two gates are actually green.
 - Cross-compile: both ELFs are `aarch64-unknown-linux-gnu`, machine 183. Indexer 5.7 MiB, validator 25 MiB, built with `scripts/graviton2.sh` (`PACKAGE=alto-validator` for the validator). Release LTO was off because the builder has under 6 GiB RAM. CPU is `neoverse-n1`, not upstream `neoverse-512tvb`. Explorer assets are not embedded; `GET /` will 404 until `explorer/build` exists and the indexer is rebuilt.
 - Pin remains `5988e174cee3f675146f251f9ddac1a2970bbfba`. Phase 1 design: `docs/ckrd/phase-1-inspection.md`, `docs/ckrd/sqlite-persistence.md`.
-- Container test program (not started): `docs/ckrd/container-test-program.md`. Do not vendor paperclip-dev or 0mm-containers. Gherkin must execute (behave). bats and shellspec do not duplicate it. git subrepo only, no submodules. S4 and S5 are the Phase 4 gates.
+- Container test program (S0, not started): `docs/ckrd/container-test-program.md`. Do not import paperclip-dev. Shared container code is an issue on `0MM-Network/0mm-containers`, implemented there, then `git subrepo pull tools/0mm-containers`. Alto tests are written here. No behave runner. No copy of `bin/_run`.
 
 ## Pin
 `5988e174cee3f675146f251f9ddac1a2970bbfba` / cargo version `2026.9.1` / commonware `2026.9.0`.
