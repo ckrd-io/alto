@@ -24,3 +24,4 @@ All green before live apply. Verify SQLite schema and restart resilience.
 - `tests/bdd/run.sh` is the compose gate: local `deploy generate`, one ubuntu:24.04 arm64 container, host network, SIGKILL the indexer, compare `GET /finalization/latest`. It exits 1 without Docker, without both aarch64 binaries, or if `GET /` is not 200 (explorer not embedded). Do not treat it as a pass here.
 - `tests/terraform/localstack.sh` always exits 1. It does not run `tflocal`. That is intentional. Mock `terraform test` is not a LocalStack apply.
 - Gate for Phase 4: compose green and a real LocalStack apply green. Neither is green.
+- The replacement for those two stubs is `docs/ckrd/container-test-program.md`. `tests/bdd/run.sh` and `tests/terraform/localstack.sh` stay until S4 and S5 delete them. `localstack.sh` is not a valid red test: it exits 1 even when an engine exists, so nothing can turn it green.

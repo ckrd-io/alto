@@ -12,3 +12,4 @@
 - `scripts/devnet-generate.sh` prints the official generate command and refuses to write inside the repo. `ALTO_GENERATE=1` runs it. Remote is the default. `ALTO_GENERATE_MODE=local` uses start-port 3000 and `http://127.0.0.1:8080:4`.
 - `scripts/phase3-check.sh` runs bootstrap and dev `terraform test` plus `packer validate`. Without Docker it prints that compose and LocalStack stay red and does not fail for that alone. With Docker it runs both gates and they must pass. It never applies.
 - `deploy generate --indexer-database` stays in `deploy/src/main.rs`. 1 GiB thread settings are still a hypothesis. RSS was not measured on Graviton hardware.
+- Next test harness, when S1 is accepted: `docs/ckrd/container-test-program.md`. `bin/_run` is rootless Podman. `bin/behave` runs `features/`. Do not point PATH at a host `bats` from apt.
