@@ -1,0 +1,2 @@
+../../terraform/bats
+../artifacts/skill1

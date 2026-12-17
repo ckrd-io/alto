@@ -7,6 +7,6 @@
 	remote = https://github.com/0MM-Network/0mm-containers.git
 	branch = master
 	commit = e08ee5d7ac7f460ab160b7124452d1e38d113a07
-	parent = e98a24b72080451df38124bc6b70b1400cb5bc64
+	parent = 85b612d13d2b44750ce28ad13c90bca0cd8dcac4
 	method = merge
 	cmdver = 0.4.9
