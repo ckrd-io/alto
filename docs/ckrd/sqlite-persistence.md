@@ -138,7 +138,6 @@ Those knobs are columns in `meta`, not a schema change.
 The BDD scenario, against the cross-compiled indexer plus official `deploy generate` artifacts:
 
 1. Start indexer with `--database` on a Docker volume.
-3. `SIGKILL` the process (not a graceful stop).
 4. Start the same binary, same identity, same database path.
 6. A new WebSocket does not receive the pre-restart artifact.
 7. After the next finalization, `/finalization/latest` changes and survives a second kill.
