@@ -4,7 +4,6 @@ Status: implemented on `dev` (Phase 2). In-memory maps remain the default. `--da
 
 ## Goal
 
-Replace the process-lifetime `BTreeMap`s in `indexer/src/lib.rs` with a disk store so `GET /finalization/latest`, `GET /block/latest`, and the view/height/digest GETs return the same bytes after `SIGKILL` and restart. Wire format, status codes, idempotent duplicate uploads, and WebSocket behavior stay identical to upstream `5988e174`.
 
 The explorer does not need a schema migration. It already speaks these routes.
 
@@ -28,9 +27,7 @@ trait IndexerStore {
 
 `InMemoryStore` keeps today's maps so upstream unit tests stay unchanged. `SqliteStore` is selected when a path is configured. Verification stays in `submit_*` **before** the write, using the existing scheme. The store never checks signatures.
 
-`GET` returns the stored bytes. Do not `decode` + `encode` on the read path. Writers store `value.encode()` after a successful verify (or, for `POST /block`, after a successful decode). That matches today's responses, which call `.encode()`, not the raw request body.
 
-WebSocket: still an in-memory `broadcast` channel, capacity 1024, no replay. A subscriber connected after restart sees only new commits. Persistence tests must not expect a WS backlog.
 
 ## Schema `ckrd_indexer` v1
 
@@ -149,7 +146,6 @@ The BDD scenario, against the cross-compiled indexer plus official `deploy gener
 2. Drive consensus until a finalization exists (`GET /finalization/latest` is `200`). Record the body and `GET /block/latest`.
 3. `SIGKILL` the process (not a graceful stop).
 4. Start the same binary, same identity, same database path.
-5. Both GETs return the identical bytes. `GET /health` is `200`.
 6. A new WebSocket does not receive the pre-restart artifact.
 7. After the next finalization, `/finalization/latest` changes and survives a second kill.
 

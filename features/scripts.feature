@@ -16,3 +16,8 @@ Feature: Script contracts
     When its contents are examined
     Then it sets CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS to include neoverse-n1
     And it does not contain neoverse-512tvb
+
+  Scenario: local generate uses start-port 3000
+    Given a local deploy generate
+    Then P2P ports start at 3000 with stride 2
+    And the indexer is assigned to the first count validators

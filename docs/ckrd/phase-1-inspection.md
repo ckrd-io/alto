@@ -19,7 +19,6 @@ Inspected from a depth-1 clone of that SHA. This phase does not change indexer c
 
 ## `deploy generate` — shared flags
 
-Required: `--peers`, `--bootstrappers` (`<= peers`), `--worker-threads`, `--log-level`, `--mailbox-size`, `--deque-size`, `--signature-threads`, `--leader-mode` (`stable`|`rotating`), `--leader-delay-ms` (`0..1000`, must be `<` validator leader timeout of 1s), `--output`.
 
 Stable-only, required together: `--leader-term-length` (`>= 2`), `--leader-optimistic-views`. Rotating rejects both.
 
@@ -43,17 +42,13 @@ deploy generate … local --start-port <u16> [--indexers '<url>:<count>[;<url>:<
 
 Port map, starting at `--start-port`, two ports per validator, peers sorted by ed25519 public key:
 
-- P2P `port = start + 2*i` (plan: start at 3000 → 3000, 3002, 3004, 3006)
-- metrics `metrics_port = port + 1` (3001, 3003, 3005, 3007)
 - addresses in `peers.yaml` are `127.0.0.1:<p2p>`
 
-Outputs under `--output` (must not already exist):
 
 - `peers.yaml` — `{ addresses: { <pubkey>: <socket> } }`
 - `<pubkey>.yaml` — `alto_chain::Config`
 - `storage/<pubkey>/` — empty validator data dir
 
-Indexer assignment is prefix order: the first `count` validators get that URL in `config.indexer`. One bootstrapper is a random subset of pubkeys (not index 0). Printed indexer command, only if the URL is `http://localhost:<port>` or `http://127.0.0.1:<port>`:
 
 ```text
 cargo run --bin indexer -- --port <port> --identity <hex> --certificate-mode <standard|vrf> --block-size <n>
@@ -80,7 +75,6 @@ Remote constants in `deploy/src/main.rs`:
 - root volume class `gp3`
 - binary names `validator` and `indexer`
 
-Also opens indexer TCP 8080 to `0.0.0.0/0` inside deployer `config.yaml` `ports`. Our Terraform must **not** copy that world-open rule. Public ingress is CloudFront/ALB 80/443 only.
 
 Outputs: one `<pubkey>.yaml` per validator, `config.yaml` (`commonware_deployer` `aws::Config`: `tag`, `instances[]`, `monitoring`, `ports`), copy of `dashboard.json`, and when `--indexer` is set, `indexer.yaml` plus an instance named `indexer` in `regions[0]`.
 
@@ -105,7 +99,6 @@ Deployer starts the indexer as `indexer --config indexer.yaml --hosts <hosts>`. 
 
 ### Explorer subcommand
 
-`deploy explorer --dir <artifacts> --backend-url <host[:port]> local|remote` writes `<dir>/config.ts`. Backend URL must **not** include a scheme. Local reads `peers.yaml`. Remote reads `config.yaml` and sorts participants by public key. The embedded indexer does **not** read `config.ts`; it injects `/runtime-config.js` from `indexer.yaml` and sets `BACKEND_URL` to `window.location.host`. For `https://dev.ckrd.io` the embedded explorer is the one CloudFront should serve. `config.ts` is only for a separately hosted CRA dev server.
 
 ## Validator
 
@@ -113,7 +106,6 @@ CLI: `--config <yaml>` (required) and one of `--peers` (local `Peers`) or `--hos
 
 `alto_chain::Config` fields that must round-trip through YAML: `private_key`, `share`, `polynomial`, `port`, `metrics_port`, `directory`, `worker_threads`, `blocking_threads`, both buffer-pool max-per-class and parallelism options, `log_level`, `traces_sample_rate`, `local`, `allowed_peers`, `bootstrappers`, `mailbox_size`, `deque_size`, `block_size`, `signature_threads`, `leader` (`mode`, `delay_ms`, and for stable `term_length` + `optimistic_views`), `backfiller_max_active` (default 16), `backfiller_retry_ms` (default 1000), `indexer` (optional base URL, no path).
 
-`leader` has no default. serde will not start a validator without it.
 
 Metrics: Prometheus text at `http://<host>:<metrics_port>/metrics`. Official monitoring also scrapes node_exporter `:9100`. Grafana in the deployer listens on `:3000`.
 
@@ -175,6 +167,5 @@ One process on the indexer serves explorer and API. CloudFront still has explici
 - `/seed*`, `/notarization*`, `/finalization*`, `/block*`, `/health`, `/runtime-config.js` → same target, caching disabled, POST allowed
 - `/consensus/ws` → same target, caching disabled, WebSocket upgrade forwarded
 
-Do not put validators behind CloudFront. P2P `tcp/4545` (remote) or the local start-port pair stays inside peered VPC security groups, plus the indexer so it can dial if it is ever a peer (it is not a P2P peer today; it only receives uploads). Validator → indexer `tcp/8080` on the private network. Metrics `tcp/9090` and node_exporter `tcp/9100` from the monitoring security group only.
 
 Regions and map labels are fixed: us-east-1 (indexer, explorer, monitoring, validator), us-east-2, us-west-1, us-west-2.
