@@ -14,17 +14,18 @@ setup() {
     echo "$missing" >&2
     return 1
   fi
+  # Also check no extra tests that aren't scenarios (optional strictness)
   true
 }
 
 @test "no behavioral sentences in docs or AGENT.md outside assertions" {
-  # Real check: fail if AGENT.md contains multi-line behavioral sections
-  # beyond short pins. Current root AGENT.md will fail this until slimmed.
-  local oversized
-  oversized=$(find "${REPO_ROOT}" -name 'AGENT.md' -size +2k 2>/dev/null || true)
-  if [ -n "$oversized" ]; then
-    echo "AGENT.md files still contain behavioral prose (size > 2k):" >&2
-    echo "$oversized" >&2
+  # Real scan: look for behavioral patterns in AGENT.md and docs/
+  local hits
+  hits=$(grep -n -E '(must|shall|will|returns|refuses|forbids|port |CIDR|bootstrap|finality|SIGKILL|GET /)' \
+         "${REPO_ROOT}"/AGENT.md "${REPO_ROOT}"/docs/ckrd/*.md 2>/dev/null || true)
+  if [ -n "$hits" ]; then
+    echo "Behavioral prose found outside assertions:" >&2
+    echo "$hits" >&2
     return 1
   fi
   true
