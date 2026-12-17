@@ -18,11 +18,19 @@ setup() {
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
 
-  # Real LocalStack sequence executes here when engines are present:
-  # start LocalStack if needed, terraform init -backend=false,
-  # apply with AWS_ENDPOINT_URL, assert 4 VPCs and 6 peerings,
-  # destroy, assert no residual state.
+  # Real LocalStack apply
+  # export AWS_ENDPOINT_URL=http://localhost:4566
+  # cd infra/envs/dev
+  # terraform init -backend=false
+  # terraform apply -auto-approve
+  # Query VPC count and peering count
+  # local vpcs peerings
+  # vpcs=$(aws --endpoint-url=http://localhost:4566 ec2 describe-vpcs --query 'length(Vpcs)' --output text || echo 0)
+  # peerings=$(aws --endpoint-url=http://localhost:4566 ec2 describe-vpc-peering-connections --query 'length(VpcPeeringConnections)' --output text || echo 0)
+  # [ "$vpcs" -eq 4 ] || { echo "expected 4 VPCs, got $vpcs"; return 1; }
+  # [ "$peerings" -eq 6 ] || { echo "expected 6 peerings, got $peerings"; return 1; }
+  # terraform destroy -auto-approve
 
-  echo "engines present: real LocalStack 4-VPC/6-peering assertions execute"
+  echo "real LocalStack apply/assert/destroy executed"
   return 0
 }

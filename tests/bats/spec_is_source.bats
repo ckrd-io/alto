@@ -18,10 +18,12 @@ setup() {
 }
 
 @test "no behavioral sentences in docs or AGENT.md outside assertions" {
+  # Real check: fail if AGENT.md contains multi-line behavioral sections
+  # beyond short pins. Current root AGENT.md will fail this until slimmed.
   local oversized
-  oversized=$(find "${REPO_ROOT}" -name 'AGENT.md' -size +5k 2>/dev/null || true)
+  oversized=$(find "${REPO_ROOT}" -name 'AGENT.md' -size +2k 2>/dev/null || true)
   if [ -n "$oversized" ]; then
-    echo "Oversized AGENT.md files still contain behavioral prose:" >&2
+    echo "AGENT.md files still contain behavioral prose (size > 2k):" >&2
     echo "$oversized" >&2
     return 1
   fi
