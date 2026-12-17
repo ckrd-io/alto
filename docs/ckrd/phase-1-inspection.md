@@ -16,7 +16,6 @@ Inspected from a depth-1 clone of that SHA. This phase does not change indexer c
 | `indexer` | `indexer` | HTTP API, embedded explorer, in-memory state |
 | `explorer` | npm app | Built into the indexer via `indexer/build.rs` (`explorer/build`) |
 
-`just graviton-binaries` (from `deploy/justfile`) cross-compiles `validator` and `indexer` for `aarch64` inside `deploy/Dockerfile` (Ubuntu 24.04). CPU target for Graviton 3/4/5 is `neoverse-512tvb`. `t4g` is Graviton 2 (`neoverse-n1`). The graviton recipe may emit binaries that illegal-instruction on `t4g`. Phase 2 must confirm `target-cpu` (`neoverse-n1` or a portable `aarch64` baseline) before any AMI. There is no explorer binary; the indexer embeds the static build.
 
 ## `deploy generate` — shared flags
 
