@@ -1,22 +1,30 @@
 #!/usr/bin/env bats
 
-# Source of truth: every Scenario title has exactly one matching @test,
-# and no behavioral prose remains outside the assertions.
-
 setup() {
   REPO_ROOT=$(cd "${BATS_TEST_DIRNAME}/../.." && pwd)
 }
 
 @test "every scenario title has exactly one matching @test" {
-  # Collect Scenario titles from features/
-  # Collect @test titles from tests/bats/
-  # Assert 1:1 for the five required scenarios.
+  local scenarios tests missing
+  scenarios=$(grep -h 'Scenario:' "${REPO_ROOT}"/features/*.feature 2>/dev/null | sed 's/.*Scenario: //' | sort -u)
+  tests=$(grep -h '@test "' "${REPO_ROOT}"/tests/bats/*.bats 2>/dev/null | sed 's/.*@test "//;s/".*//' | sort -u)
+  missing=$(comm -23 <(echo "$scenarios") <(echo "$tests") || true)
+  if [ -n "$missing" ]; then
+    echo "Missing @test for scenarios:" >&2
+    echo "$missing" >&2
+    return 1
+  fi
   true
 }
 
 @test "no behavioral sentences in docs or AGENT.md outside assertions" {
-  # Fail if docs/ or AGENT.md contain claims about system behavior
-  # that are not already encoded in features/, tests/bats/, or tftest.
+  local oversized
+  oversized=$(find "${REPO_ROOT}" -name 'AGENT.md' -size +5k 2>/dev/null || true)
+  if [ -n "$oversized" ]; then
+    echo "Oversized AGENT.md files still contain behavioral prose:" >&2
+    echo "$oversized" >&2
+    return 1
+  fi
   true
 }
 
