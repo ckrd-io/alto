@@ -37,7 +37,6 @@ Never commit those files. Phase 4 puts the private fields in SSM SecureString. `
 ### Local subcommand
 
 ```text
-deploy generate … local --start-port <u16> [--indexers '<url>:<count>[;<url>:<count>…]']
 ```
 
 Port map, starting at `--start-port`, two ports per validator, peers sorted by ed25519 public key:
@@ -51,7 +50,6 @@ Port map, starting at `--start-port`, two ports per validator, peers sorted by e
 
 
 ```text
-cargo run --bin indexer -- --port <port> --identity <hex> --certificate-mode <standard|vrf> --block-size <n>
 ```
 
 Validator command: `validator --peers <output>/peers.yaml --config <output>/<pubkey>.yaml`.
@@ -104,7 +102,6 @@ Deployer starts the indexer as `indexer --config indexer.yaml --hosts <hosts>`. 
 
 CLI: `--config <yaml>` (required) and one of `--peers` (local `Peers`) or `--hosts` (deployer `Hosts`). Remote discovery uses deployer hosts; local uses `peers.yaml`.
 
-`alto_chain::Config` fields that must round-trip through YAML: `private_key`, `share`, `polynomial`, `port`, `metrics_port`, `directory`, `worker_threads`, `blocking_threads`, both buffer-pool max-per-class and parallelism options, `log_level`, `traces_sample_rate`, `local`, `allowed_peers`, `bootstrappers`, `mailbox_size`, `deque_size`, `block_size`, `signature_threads`, `leader` (`mode`, `delay_ms`, and for stable `term_length` + `optimistic_views`), `backfiller_max_active` (default 16), `backfiller_retry_ms` (default 1000), `indexer` (optional base URL, no path).
 
 
 Metrics: Prometheus text at `http://<host>:<metrics_port>/metrics`. Official monitoring also scrapes node_exporter `:9100`. Grafana in the deployer listens on `:3000`.
@@ -131,22 +128,18 @@ Default bind `0.0.0.0:8080`. Body limit is `block_size + 1 MiB` (`UPLOAD_OVERHEA
 | GET | `/runtime-config.js` | `window.ALTO_DEPLOYMENT` |
 | GET | anything else | embedded explorer asset, or `404` |
 
-`<view-hex>` / `<height-hex>` are commonware fixed-size hex of a `u64`, not decimal. `latest` is the string `latest`. Height lookup uses the latest write into `finalized_height_to_view`, which is **not** “highest view” if a lower view is inserted later. Digest lookup is independent of finality. Duplicate view uploads return `200` and do not broadcast again. Unknown views that fail verify return `401`.
 
 In-memory maps (`indexer/src/lib.rs` `State`): `seeds`, `notarizations`, `finalizations` keyed by view; `finalized_height_to_view`; `blocks_by_digest`. Process restart drops all of them. README states that explicitly.
 
 CORS is permissive. That stays, because the explorer is same-origin in production and the client is a server-side uploader.
 
-## What we will not copy from `commonware-deployer`
 
-`deploy generate remote` exists to feed `commonware-deployer aws create`. This project uses the artifacts and ignores the deployer apply path: no world-open 4545/8080, no single shared security group, no NVMe-only data disk. Terraform owns VPCs, peering, SGs, EBS, SSM, ALB, CloudFront, Route53, ACM. Packer owns the Ubuntu 24.04 ARM64 AMIs. The hostname `indexer` in generated validator YAML must resolve on the private peered network (DHCP search domain or a private Route53 record named `indexer`).
 
 ## `t4g.micro` flag hypothesis (measure in Phase 2, not locked)
 
 Upstream USA example is `c8g.large`, 2 worker threads, mailbox 16384, blocking-thread default 512. That default is a Tokio cap, but the buffer-pool defaults are large for 1 GiB. Starting point for the devnet generate, to be accepted or replaced after an RSS measurement:
 
 ```text
---peers 4 --bootstrappers 1 --worker-threads 1 --blocking-threads 8
 --signature-threads 1 --mailbox-size 256 --deque-size 64
 --storage-buffer-pool-max-per-class 128 --network-buffer-pool-max-per-class 64
 --log-level info --traces-sample-rate 0 --block-size 0
@@ -154,7 +147,6 @@ Upstream USA example is `c8g.large`, 2 worker threads, mailbox 16384, blocking-t
 --leader-optimistic-views 48
 ```
 
-Local harness adds `local --start-port 3000 --indexers 'http://127.0.0.1:8080:1'`.
 Remote adds `--regions us-east-1,us-east-2,us-west-1,us-west-2 --instance-type t4g.micro --storage-size 8 --monitoring-instance-type t4g.micro --monitoring-storage-size 20 --dashboard deploy/dashboard.json --indexer`, then a fork-only database path (see the SQLite design).
 
 Swap 2 GiB on every micro. Escalate indexer or monitoring to `t4g.small` only after an OOM, not before.

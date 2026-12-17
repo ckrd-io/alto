@@ -21,3 +21,8 @@ Feature: Script contracts
     Given a local deploy generate
     Then P2P ports start at 3000 with stride 2
     And the indexer is assigned to the first count validators
+
+  Scenario: generate refuses in-repo path
+    Given a local deploy generate
+    When the output path is inside the repository
+    Then it refuses

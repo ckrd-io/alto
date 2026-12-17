@@ -1,6 +1,5 @@
 # SQLite indexer persistence
 
-Status: implemented on `dev` (Phase 2). In-memory maps remain the default. `--database` / YAML `database:` selects SQLite. Unit reopen test is green. Compose SIGKILL scenario is still red (no Docker in the build sandbox; `tests/bdd/run.sh` exits 1).
 
 ## Goal
 
@@ -77,7 +76,6 @@ CREATE TABLE blocks (
 
 `meta` keys written at create and checked on open: `schema_version=1`, `identity` (hex), `certificate_mode`, `block_size`, `alto_commit=5988e174cee3f675146f251f9ddac1a2970bbfba`. A mismatch exits non-zero. Do not delete the file automatically. A new network gets a new EBS volume or an explicit wipe.
 
-Writes, matching current early-returns:
 
 - Seed / notarization / finalization: `BEGIN IMMEDIATE`, then `INSERT … ON CONFLICT(view) DO NOTHING`. If `changes()==0`, commit and do **not** broadcast. If the insert happened, upsert the block by digest in that same transaction; for a finalization also `INSERT INTO height_index … ON CONFLICT(height) DO UPDATE SET view=excluded.view`. Commit, then broadcast.
 - `POST /block`: `INSERT INTO blocks … ON CONFLICT(digest) DO UPDATE SET body=excluded.body`. No broadcast. Upstream does not verify this route.
@@ -85,9 +83,7 @@ Writes, matching current early-returns:
 - Height: `SELECT body FROM finalizations WHERE view = (SELECT view FROM height_index WHERE height=?)`.
 - Digest: `SELECT body FROM blocks WHERE digest=?`. 32-byte key vs 8-byte height is decided before the query, same as `get_block` today (`raw.len() == u64::SIZE` vs `Digest::SIZE`).
 
-`view` / `height` use SQLite `INTEGER`. Document the `2^63` ceiling; this devnet will not reach it.
 
-Crate: `rusqlite` with `bundled` so the Graviton cross image does not need a system libsqlite. Open flags include `SQLITE_OPEN_READ_WRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULL_MUTEX`. Parent directory must exist (cloud-init creates it). The process user is the systemd user (`ubuntu` on the AMI).
 
 ## Configuration (additive)
 
@@ -138,12 +134,10 @@ Those knobs are columns in `meta`, not a schema change.
 | DB identity ≠ process identity | process exits before bind |
 | Restart | maps are not rebuilt into RAM; queries hit SQLite. RSS stays flat aside from the page cache |
 
-## Restart test (Phase 2 must fail before the store exists)
 
 The BDD scenario, against the cross-compiled indexer plus official `deploy generate` artifacts:
 
 1. Start indexer with `--database` on a Docker volume.
-2. Drive consensus until a finalization exists (`GET /finalization/latest` is `200`). Record the body and `GET /block/latest`.
 3. `SIGKILL` the process (not a graceful stop).
 4. Start the same binary, same identity, same database path.
 6. A new WebSocket does not receive the pre-restart artifact.
