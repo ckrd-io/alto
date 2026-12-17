@@ -1,0 +1,7 @@
+#!/bin/sh
+# Pre-commit runs only the fast suite. Unsets GIT_DIR and GIT_INDEX_FILE
+# so nested git does not see the hook environment.
+set -eu
+unset GIT_DIR GIT_INDEX_FILE
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+exec "${root}/scripts/test-fast.sh"
