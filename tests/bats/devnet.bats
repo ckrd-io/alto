@@ -17,7 +17,7 @@ require_devnet_engines() {
     echo "missing command: curl" >&2
     return 1
   fi
-  if ! command -v python3 >/dev/null 2>&1; then
+  if ! command -v python3 >/dev/null 2>&1 && [ ! -x /usr/bin/python3 ]; then
     echo "missing command: python3" >&2
     return 1
   fi
@@ -101,49 +101,30 @@ rewrite_devnet_configs() {
   local subnet_prefix="$4"
   mkdir -p "$cfg_dir" "$data_dir/storage"
 
-  python3 - "$gen_dir" "$cfg_dir" "$data_dir" "$subnet_prefix" <<'PY'
-import os
-import re
-import sys
+  local idx=0 line pubkey port ip
+  : > "$cfg_dir/peers.yaml"
+  while IFS= read -r line; do
+    if [[ "$line" =~ ^([[:space:]]*)([0-9a-fA-F]+):[[:space:]]*127\.0\.0\.1:([0-9]+)[[:space:]]*$ ]]; then
+      pubkey="${BASH_REMATCH[2]}"
+      port="${BASH_REMATCH[3]}"
+      ip="${subnet_prefix}.$((11 + idx))"
+      printf '%s%s: %s:%s\n' "${BASH_REMATCH[1]}" "$pubkey" "$ip" "$port" >> "$cfg_dir/peers.yaml"
+      mkdir -p "$data_dir/storage/$pubkey"
+      sed \
+        -e "s|^directory:.*|directory: /data/storage/${pubkey}|" \
+        -e "s|^indexer:.*|indexer: http://${subnet_prefix}.10:8080|" \
+        "$gen_dir/${pubkey}.yaml" > "$cfg_dir/${pubkey}.yaml"
+      printf '%s %s\n' "$pubkey" "$ip"
+      idx=$((idx + 1))
+    else
+      printf '%s\n' "$line" >> "$cfg_dir/peers.yaml"
+    fi
+  done < "$gen_dir/peers.yaml"
 
-gen_dir, cfg_dir, data_dir, subnet_prefix = sys.argv[1:5]
-
-with open(os.path.join(gen_dir, "peers.yaml"), "r", encoding="utf-8") as f:
-    peers_lines = f.readlines()
-
-peer_keys = []
-new_peers_lines = []
-idx = 0
-for line in peers_lines:
-    m = re.match(r"^(\s*)([0-9a-fA-F]+):\s*127\.0\.0\.1:(\d+)\s*$", line)
-    if m:
-        indent, pubkey, port = m.groups()
-        ip = f"{subnet_prefix}.{11 + idx}"
-        peer_keys.append((pubkey, ip, port))
-        new_peers_lines.append(f"{indent}{pubkey}: {ip}:{port}\n")
-        idx += 1
-    else:
-        new_peers_lines.append(line)
-
-if len(peer_keys) != 4:
-    raise SystemExit(f"expected 4 peers in peers.yaml, got {len(peer_keys)}")
-
-with open(os.path.join(cfg_dir, "peers.yaml"), "w", encoding="utf-8") as f:
-    f.writelines(new_peers_lines)
-
-indexer_url = f"http://{subnet_prefix}.10:8080"
-for pubkey, ip, _port in peer_keys:
-    src = os.path.join(gen_dir, f"{pubkey}.yaml")
-    dst = os.path.join(cfg_dir, f"{pubkey}.yaml")
-    os.makedirs(os.path.join(data_dir, "storage", pubkey), exist_ok=True)
-    with open(src, "r", encoding="utf-8") as f:
-        text = f.read()
-    text = re.sub(r"(?m)^directory:.*$", f"directory: /data/storage/{pubkey}", text)
-    text = re.sub(r"(?m)^indexer:.*$", f"indexer: {indexer_url}", text)
-    with open(dst, "w", encoding="utf-8") as f:
-        f.write(text)
-    print(f"{pubkey} {ip}")
-PY
+  if [ "$idx" -ne 4 ]; then
+    echo "expected 4 peers in peers.yaml, got $idx" >&2
+    return 1
+  fi
 }
 
 wait_http_200() {
@@ -182,8 +163,12 @@ ws_assert_no_prekill_frame() {
   local port="$2"
   local path="$3"
   local wait_secs="${4:-2}"
+  local py="python3"
+  if [ -x /usr/bin/python3 ]; then
+    py="/usr/bin/python3"
+  fi
 
-  python3 - "$host" "$port" "$path" "$wait_secs" <<'PY'
+  "$py" - "$host" "$port" "$path" "$wait_secs" <<'PY'
 import base64
 import hashlib
 import os
@@ -257,7 +242,7 @@ cleanup_devnet() {
   local stub_tmp
   stub_tmp=$(mktemp -d)
   make_stub_path_without podman "$stub_tmp/bin"
-  run bash -c 'PATH="$1"; require_devnet_engines() { if ! command -v podman >/dev/null 2>&1; then echo "missing command: podman" >&2; return 1; fi; }; require_devnet_engines' _ "$stub_tmp/bin"
+  PATH="$stub_tmp/bin" run require_devnet_engines
   rm -rf "$stub_tmp"
   [ "$status" -ne 0 ]
   [[ "$output" == *"missing command: podman"* ]]
@@ -309,8 +294,13 @@ cleanup_devnet() {
     ensure_aarch64_elfs "$elfdir"
 
     local gen_log="$tmp/generate.log"
-    ALTO_GENERATE=1 ALTO_GENERATE_MODE=local ALTO_GENERATE_DIR="$gendir" \
-      "${REPO_ROOT}/scripts/devnet-generate.sh" >"$gen_log" 2>&1
+    local cargo_home="${ALTO_CARGO_HOME:-${REPO_ROOT}/.docker-cache/cargo}"
+    mkdir -p "$cargo_home"
+    if ! CARGO_HOME="$cargo_home" ALTO_GENERATE=1 ALTO_GENERATE_MODE=local ALTO_GENERATE_DIR="$gendir" \
+      "${REPO_ROOT}/scripts/devnet-generate.sh" >"$gen_log" 2>&1; then
+      cat "$gen_log" >&2
+      exit 1
+    fi
 
     local identity
     identity=$(sed -n 's/.*--identity \([0-9a-fA-F]\+\).*/\1/p' "$gen_log" | head -n 1)
@@ -323,13 +313,13 @@ cleanup_devnet() {
     local peer_map
     peer_map=$(rewrite_devnet_configs "$gendir" "$cfgdir" "$datadir" "$subnet_prefix")
 
-    podman network create --subnet "${subnet_prefix}.0/24" "$net" >/dev/null
+    podman network create --disable-dns --subnet "${subnet_prefix}.0/24" "$net" >/dev/null
 
     local indexer_name="${prefix}-indexer"
     podman run -d --name "$indexer_name" \
       --arch arm64 \
       --network "$net" --ip "${subnet_prefix}.10" \
-      -p 127.0.0.1:0:8080 \
+      -p 127.0.0.1::8080 \
       --userns=keep-id \
       --read-only --cap-drop=all --security-opt no-new-privileges --pids-limit 256 \
       --tmpfs /tmp \
@@ -402,7 +392,7 @@ cleanup_devnet() {
     podman run -d --name "$indexer_name" \
       --arch arm64 \
       --network "$net" --ip "${subnet_prefix}.10" \
-      -p 127.0.0.1:0:8080 \
+      -p 127.0.0.1::8080 \
       --userns=keep-id \
       --read-only --cap-drop=all --security-opt no-new-privileges --pids-limit 256 \
       --tmpfs /tmp \
