@@ -2,72 +2,72 @@
 
 setup() {
   REPO_ROOT=$(cd "${BATS_TEST_DIRNAME}/../.." && pwd)
+  HARNESS="${REPO_ROOT}/scripts/localstack-harness.sh"
 }
 
 @test "localstack apply creates four VPCs and six peerings" {
-  if ! command -v docker >/dev/null 2>&1 && ! command -v localstack >/dev/null 2>&1; then
-    echo "missing command: docker or localstack" >&2
-    return 1
-  fi
-  if ! command -v terraform >/dev/null 2>&1; then
-    echo "missing command: terraform" >&2
-    return 1
-  fi
-  if ! command -v aws >/dev/null 2>&1; then
-    echo "missing command: aws" >&2
-    return 1
+  local before_containers after_containers
+  if command -v podman >/dev/null 2>&1; then
+    before_containers=$(podman ps -a --format '{{.Names}}' | sort)
+  else
+    before_containers=""
   fi
 
-  local tmp
-  tmp=$(mktemp -d)
-  trap 'rm -rf "$tmp"' EXIT
+  run "$HARNESS"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"vpcs=4"* ]]
+  [[ "$output" == *"peerings=6"* ]]
+  [[ "$output" == *"post_destroy_vpcs=0"* ]]
+  [[ "$output" == *"post_destroy_peerings=0"* ]]
+  [[ "$output" == *"post_destroy_state_resources=0"* ]]
 
-  # Start LocalStack if not already up
-  if ! curl -sf --max-time 2 http://localhost:4566/_localstack/health >/dev/null 2>&1; then
-    if command -v localstack >/dev/null 2>&1; then
-      localstack start -d >/dev/null 2>&1 || true
-    else
-      docker run -d --name localstack-alto --rm -p 4566:4566 localstack/localstack >/dev/null 2>&1 || true
-    fi
-    sleep 5
-  fi
+  # Verify zero leftover containers and clean infra/envs/dev
+  after_containers=$(podman ps -a --format '{{.Names}}' | sort)
+  [ "$before_containers" = "$after_containers" ]
+  [ -z "$(git -C "$REPO_ROOT" status --porcelain -- infra/envs/dev)" ]
+}
 
-  if ! curl -sf --max-time 5 http://localhost:4566/_localstack/health >/dev/null; then
-    echo "LocalStack failed to start" >&2
-    return 1
-  fi
+@test "localstack harness fails naming missing engine" {
+  local stub_dir
+  stub_dir=$(mktemp -d)
+  trap 'rm -rf "$stub_dir"' RETURN
 
-  export AWS_ACCESS_KEY_ID=test
-  export AWS_SECRET_ACCESS_KEY=test
-  export AWS_DEFAULT_REGION=us-east-1
-  export AWS_ENDPOINT_URL=http://localhost:4566
+  make_path_without() {
+    local omit="$1"
+    local dir="$stub_dir/no_${omit}"
+    mkdir -p "$dir"
+    local cmd path
+    for cmd in podman tofu curl; do
+      [ "$cmd" = "$omit" ] && continue
+      path=$(command -v "$cmd" 2>/dev/null || true)
+      if [ -n "$path" ]; then
+        ln -sf "$path" "$dir/$cmd"
+      fi
+    done
+    for cmd in sh bash env mkdir mktemp rm cp mv sed awk grep sort tr wc head tail cat date sleep; do
+      path=$(command -v "$cmd" 2>/dev/null || true)
+      if [ -n "$path" ]; then
+        ln -sf "$path" "$dir/$cmd"
+      fi
+    done
+    echo "$dir"
+  }
 
-  # Real apply
-  if ! (cd "${REPO_ROOT}/infra/envs/dev" && terraform init -backend=false -input=false >/dev/null); then
-    echo "terraform init failed" >&2
-    return 1
-  fi
+  local p
 
-  if ! (cd "${REPO_ROOT}/infra/envs/dev" && terraform apply -auto-approve -input=false >/dev/null); then
-    echo "terraform apply failed" >&2
-    return 1
-  fi
+  p=$(make_path_without podman)
+  run env PATH="$p" "$HARNESS"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"missing command: podman"* ]]
 
-  local vpcs peerings
-  vpcs=$(aws ec2 describe-vpcs --query 'length(Vpcs)' --output text 2>/dev/null || echo 0)
-  peerings=$(aws ec2 describe-vpc-peering-connections --query 'length(VpcPeeringConnections)' --output text 2>/dev/null || echo 0)
+  p=$(make_path_without tofu)
+  run env PATH="$p" "$HARNESS"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"missing command: tofu or terraform"* ]]
 
-  if [ "$vpcs" -ne 4 ]; then
-    echo "expected 4 VPCs, got $vpcs" >&2
-    return 1
-  fi
-  if [ "$peerings" -ne 6 ]; then
-    echo "expected 6 peerings, got $peerings" >&2
-    return 1
-  fi
-
-  (cd "${REPO_ROOT}/infra/envs/dev" && terraform destroy -auto-approve -input=false >/dev/null) || true
-
-  echo "real LocalStack apply/assert/destroy executed and passed"
-  return 0
+  p=$(make_path_without curl)
+  run env PATH="$p" "$HARNESS"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"missing command: curl"* ]]
 }
