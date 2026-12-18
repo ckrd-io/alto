@@ -180,6 +180,10 @@ fi
 
 # Isolate infra copy in TMP_DIR so repo working tree and real S3 backend are never touched.
 cp -a "${REPO_ROOT}/infra" "${TMP_DIR}/infra"
+# Do not reuse a provider directory copied from the repo. OpenTofu installs
+# hashicorp/aws under registry.opentofu.org, while the lock file names
+# registry.terraform.io, and init then reports that package is not cached.
+rm -rf "${TMP_DIR}/infra/bootstrap/.terraform" "${TMP_DIR}/infra/envs/dev/.terraform"
 sed '/backend "s3" {}/d' "${TMP_DIR}/infra/envs/dev/versions.tf" > "${TMP_DIR}/versions.tf"
 mv "${TMP_DIR}/versions.tf" "${TMP_DIR}/infra/envs/dev/versions.tf"
 write_override_tf "${TMP_DIR}/infra/envs/dev/localstack_override.tf" "${TMP_DIR}/terraform.tfstate"

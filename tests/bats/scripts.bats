@@ -225,4 +225,15 @@ EOF
   grep -q 'infra/envs/dev' "$script"
   ! grep -q 'apply' "$script"
   ! grep -q 'packer build' "$script"
+  # A prior tofu init leaves registry.opentofu.org packages while the lock
+  # file names registry.terraform.io. The checker must drop those directories
+  # before the nested fast suite and restore the lock around its own init.
+  awk '
+    /^cleanup$/ { if (!seen_fast) clean_before = 1 }
+    /scripts\/test-fast\.sh/ { seen_fast = 1 }
+    END { exit (clean_before && seen_fast) ? 0 : 1 }
+  ' "$script"
+  grep -q 'lock_backup' "$script"
+  grep -q 'cp "$lock_backup" "$lock"' "$script"
+  grep -q 'init -backend=false -input=false' "$script"
 }
