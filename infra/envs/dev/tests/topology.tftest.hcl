@@ -41,7 +41,12 @@ mock_provider "aws" {
 }
 
 variables {
-  ami_id          = "ami-0123456789abcdef0"
+  ami_ids = {
+    us-east-1 = "ami-aaaaaaaaaaaaaaaa"
+    us-east-2 = "ami-bbbbbbbbbbbbbbbb"
+    us-west-1 = "ami-cccccccccccccccc"
+    us-west-2 = "ami-dddddddddddddddd"
+  }
   route53_zone_id = "Z0123456789ABC"
 }
 
@@ -123,12 +128,58 @@ run "four_regions_and_locked_ingress" {
   assert {
     condition = alltrue([
       for param in aws_ssm_parameter.validator_config : param.type == "SecureString"
-    ]) && aws_ssm_parameter.indexer_config.type == "SecureString"
-    error_message = "validator and indexer configs must be SecureString parameters"
+    ]) && aws_ssm_parameter.indexer_config.type == "SecureString" && aws_ssm_parameter.monitoring_config.type == "SecureString" && aws_ssm_parameter.monitoring_config.name == "/alto/dev/monitoring/config.yaml"
+    error_message = "validator, indexer, and monitoring configs must be SecureString parameters"
+  }
+
+  assert {
+    condition = alltrue([
+      for param in aws_ssm_parameter.validator_config : try(nonsensitive(param.value), param.value) == "pending-phase-4"
+    ]) && try(nonsensitive(aws_ssm_parameter.indexer_config.value), aws_ssm_parameter.indexer_config.value) == "pending-phase-4" && try(nonsensitive(aws_ssm_parameter.monitoring_config.value), aws_ssm_parameter.monitoring_config.value) == "pending-phase-4" && try(nonsensitive(aws_ssm_parameter.hosts.value), aws_ssm_parameter.hosts.value) == "pending-phase-4"
+    error_message = "SSM parameters stay on the pending-phase-4 placeholder until a seed is supplied"
+  }
+
+  assert {
+    condition     = output.validator_ami_ids["us-east-1"] == "ami-aaaaaaaaaaaaaaaa" && output.validator_ami_ids["us-east-2"] == "ami-bbbbbbbbbbbbbbbb" && output.validator_ami_ids["us-west-1"] == "ami-cccccccccccccccc" && output.validator_ami_ids["us-west-2"] == "ami-dddddddddddddddd" && output.indexer_ami_id == "ami-aaaaaaaaaaaaaaaa" && output.monitoring_ami_id == "ami-aaaaaaaaaaaaaaaa"
+    error_message = "each regional validator uses that region's AMI; indexer and monitoring use the us-east-1 AMI"
   }
 
   assert {
     condition     = var.instance_type == "t4g.micro"
     error_message = "nodes must be t4g.micro unless the variable is overridden"
   }
+}
+
+run "ssm_uses_supplied_value_or_placeholder" {
+  command = plan
+
+  variables {
+    validator_configs = {
+      us-east-1 = "validator-us-east-1-fixture"
+    }
+    indexer_config    = "indexer-config-fixture"
+    monitoring_config = "monitoring-config-fixture"
+    hosts_yaml        = "hosts-yaml-fixture"
+  }
+
+  assert {
+    condition = try(nonsensitive(aws_ssm_parameter.validator_config["us-east-1"].value), aws_ssm_parameter.validator_config["us-east-1"].value) == "validator-us-east-1-fixture" && try(nonsensitive(aws_ssm_parameter.validator_config["us-east-2"].value), aws_ssm_parameter.validator_config["us-east-2"].value) == "pending-phase-4" && try(nonsensitive(aws_ssm_parameter.validator_config["us-west-1"].value), aws_ssm_parameter.validator_config["us-west-1"].value) == "pending-phase-4" && try(nonsensitive(aws_ssm_parameter.validator_config["us-west-2"].value), aws_ssm_parameter.validator_config["us-west-2"].value) == "pending-phase-4" && try(nonsensitive(aws_ssm_parameter.indexer_config.value), aws_ssm_parameter.indexer_config.value) == "indexer-config-fixture" && try(nonsensitive(aws_ssm_parameter.monitoring_config.value), aws_ssm_parameter.monitoring_config.value) == "monitoring-config-fixture" && try(nonsensitive(aws_ssm_parameter.hosts.value), aws_ssm_parameter.hosts.value) == "hosts-yaml-fixture"
+    error_message = "a non-empty seed is the initial SSM value, and an empty seed stays pending-phase-4"
+  }
+}
+
+run "ami_ids_rejects_a_missing_region" {
+  command = plan
+
+  variables {
+    ami_ids = {
+      us-east-1 = "ami-aaaaaaaaaaaaaaaa"
+      us-east-2 = "ami-bbbbbbbbbbbbbbbb"
+      us-west-1 = "ami-cccccccccccccccc"
+    }
+  }
+
+  expect_failures = [
+    var.ami_ids,
+  ]
 }

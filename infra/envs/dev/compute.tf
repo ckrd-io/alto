@@ -10,7 +10,7 @@ module "validator_us_east_1" {
   source                 = "../../modules/node"
   providers              = { aws = aws.us_east_1 }
   name                   = "alto-dev-validator-us-east-1"
-  ami_id                 = var.ami_id
+  ami_id                 = try(var.ami_ids["us-east-1"], "ami-00000000")
   instance_type          = var.instance_type
   subnet_id              = module.network_us_east_1.nodes_subnet_id
   private_ip             = local.validator_ip["us-east-1"]
@@ -28,7 +28,7 @@ module "validator_us_east_2" {
   source                 = "../../modules/node"
   providers              = { aws = aws.us_east_2 }
   name                   = "alto-dev-validator-us-east-2"
-  ami_id                 = var.ami_id
+  ami_id                 = try(var.ami_ids["us-east-2"], "ami-00000000")
   instance_type          = var.instance_type
   subnet_id              = module.network_us_east_2.nodes_subnet_id
   private_ip             = local.validator_ip["us-east-2"]
@@ -46,7 +46,7 @@ module "validator_us_west_1" {
   source                 = "../../modules/node"
   providers              = { aws = aws.us_west_1 }
   name                   = "alto-dev-validator-us-west-1"
-  ami_id                 = var.ami_id
+  ami_id                 = try(var.ami_ids["us-west-1"], "ami-00000000")
   instance_type          = var.instance_type
   subnet_id              = module.network_us_west_1.nodes_subnet_id
   private_ip             = local.validator_ip["us-west-1"]
@@ -64,7 +64,7 @@ module "validator_us_west_2" {
   source                 = "../../modules/node"
   providers              = { aws = aws.us_west_2 }
   name                   = "alto-dev-validator-us-west-2"
-  ami_id                 = var.ami_id
+  ami_id                 = try(var.ami_ids["us-west-2"], "ami-00000000")
   instance_type          = var.instance_type
   subnet_id              = module.network_us_west_2.nodes_subnet_id
   private_ip             = local.validator_ip["us-west-2"]
@@ -82,7 +82,7 @@ module "indexer" {
   source                 = "../../modules/node"
   providers              = { aws = aws.us_east_1 }
   name                   = "alto-dev-indexer"
-  ami_id                 = var.ami_id
+  ami_id                 = try(var.ami_ids["us-east-1"], "ami-00000000")
   instance_type          = var.instance_type
   subnet_id              = module.network_us_east_1.nodes_subnet_id
   private_ip             = local.indexer_ip
@@ -100,7 +100,7 @@ module "monitoring" {
   source                 = "../../modules/node"
   providers              = { aws = aws.us_east_1 }
   name                   = "alto-dev-monitoring"
-  ami_id                 = var.ami_id
+  ami_id                 = try(var.ami_ids["us-east-1"], "ami-00000000")
   instance_type          = var.instance_type
   subnet_id              = module.network_us_east_1.nodes_subnet_id
   private_ip             = local.monitoring_ip

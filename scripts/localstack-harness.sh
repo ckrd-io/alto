@@ -215,7 +215,7 @@ fi
 cd "${TMP_DIR}/infra/envs/dev"
 "$TF_BIN" init -input=false -no-color >/dev/null
 "$TF_BIN" apply -auto-approve -input=false -no-color \
-  -var="ami_id=ami-12345678" \
+  -var='ami_ids={"us-east-1":"ami-12345678","us-east-2":"ami-23456789","us-west-1":"ami-3456789a","us-west-2":"ami-456789ab"}' \
   -var="route53_zone_id=${ZONE_ID}" >/dev/null
 
 vpcs=$(count_non_default_vpcs)
@@ -234,7 +234,7 @@ fi
 
 # Strict destroy: must exit 0 and leave zero managed resources.
 "$TF_BIN" destroy -auto-approve -input=false -no-color -parallelism=1 \
-  -var="ami_id=ami-12345678" \
+  -var='ami_ids={"us-east-1":"ami-12345678","us-east-2":"ami-23456789","us-west-1":"ami-3456789a","us-west-2":"ami-456789ab"}' \
   -var="route53_zone_id=${ZONE_ID}" >/dev/null
 
 post_vpcs=$(count_non_default_vpcs)

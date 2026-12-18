@@ -1,0 +1,12 @@
+# PLACEHOLDER values for a local plan. Replace every value before use.
+# These are not real AMIs and not a real Route 53 zone.
+
+ami_ids = {
+  us-east-1 = "ami-11111111111111111" # PLACEHOLDER
+  us-east-2 = "ami-22222222222222222" # PLACEHOLDER
+  us-west-1 = "ami-33333333333333333" # PLACEHOLDER
+  us-west-2 = "ami-44444444444444444" # PLACEHOLDER
+}
+
+# PLACEHOLDER public hosted zone id.
+route53_zone_id = "ZPLACEHOLDER000000"
