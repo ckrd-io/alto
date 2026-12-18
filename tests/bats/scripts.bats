@@ -73,11 +73,15 @@ setup() {
   grep -q 'cp "$lock_backup" "$lock"' "$fast"
 }
 
-@test "devnet.bats reports an honest red result under bats" {
-  run bats "${REPO_ROOT}/tests/bats/devnet.bats"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"not ok 1 finalized bytes survive SIGKILL"* ]]
+@test "devnet.bats reports its result under bats" {
+  # #12 replaced the honest-red placeholder with the real devnet harness, so the
+  # fast gate no longer expects red. Run only the cheap named engine check so the
+  # fast suite never starts containers, and assert bats prints the result line.
+  run bats --filter 'devnet harness fails named when podman is absent' "${REPO_ROOT}/tests/bats/devnet.bats"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"ok 1 devnet harness fails named when podman is absent"* ]]
   [[ "$output" != *"Executed 0 instead of expected"* ]]
   [[ "$output" != *"real private-network SIGKILL assertions executed"* ]]
-  [[ "$output" == *"#4"* ]]
+  grep -q '@test "finalized bytes survive SIGKILL"' "${REPO_ROOT}/tests/bats/devnet.bats"
 }
