@@ -37,3 +37,26 @@ setup() {
   [ ! -f "${REPO_ROOT}/.gitmodules" ]
   [ ! -e "${REPO_ROOT}/bin/_run" ]
 }
+
+@test "no behavioral sentences in subdirectory AGENT.md files" {
+  local hits
+  hits=$(git -C "${REPO_ROOT}" ls-files '*/AGENT.md' | sed "s|^|${REPO_ROOT}/|")
+  [ -n "$hits" ]
+  hits=$(echo "$hits" | xargs grep -n -E '(must|shall|will|returns|refuses|forbids|port |CIDR|bootstrap|finality|SIGKILL|GET /)' || true)
+  if [ -n "$hits" ]; then
+    echo "Behavioral prose found in subdirectory AGENT.md:" >&2
+    echo "$hits" >&2
+    return 1
+  fi
+}
+
+@test "no AGENT.md cites deleted docs or scripts" {
+  local hits
+  hits=$(git -C "${REPO_ROOT}" ls-files '*AGENT.md' | sed "s|^|${REPO_ROOT}/|" \
+    | xargs grep -n -E 'docs/ckrd/container-test-program\.md|tests/bdd/|tests/terraform/localstack\.sh' || true)
+  if [ -n "$hits" ]; then
+    echo "Stale reference to a deleted file:" >&2
+    echo "$hits" >&2
+    return 1
+  fi
+}
