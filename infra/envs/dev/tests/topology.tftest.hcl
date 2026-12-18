@@ -1,7 +1,31 @@
-mock_provider "aws" {}
+mock_provider "aws" {
+  mock_resource "aws_acm_certificate" {
+    defaults = {
+      arn = "arn:aws:acm:us-east-1:123456789012:certificate/12345678-1234-1234-1234-123456789012"
+    }
+  }
+}
 
 mock_provider "aws" {
   alias = "us_east_1"
+
+  mock_resource "aws_lb" {
+    defaults = {
+      arn = "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/alto-dev/50dc6c495c0c9188"
+    }
+  }
+
+  mock_resource "aws_lb_target_group" {
+    defaults = {
+      arn = "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/alto-dev/6d0ecf831eec9f09"
+    }
+  }
+
+  mock_resource "aws_lb_listener" {
+    defaults = {
+      arn = "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/alto-dev/50dc6c495c0c9188/f2f7dc8efc522ab2"
+    }
+  }
 }
 
 mock_provider "aws" {

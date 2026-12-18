@@ -1,7 +1,8 @@
 #!/bin/sh
-# Pre-commit runs only the fast suite. Unsets GIT_DIR and GIT_INDEX_FILE
-# so nested git does not see the hook environment.
+# Pre-commit runs only the fast suite (scripts.bats + spec_is_source.bats + plan tests).
+# Unsets GIT_DIR and GIT_INDEX_FILE so nested git does not see the hook environment.
+# Resolves the repo root with git, because the installed hook lives in .git/hooks.
 set -eu
 unset GIT_DIR GIT_INDEX_FILE
-root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
-exec "${root}/scripts/test-fast.sh"
+root=$(git rev-parse --show-toplevel)
+exec sh "${root}/scripts/test-fast.sh"
