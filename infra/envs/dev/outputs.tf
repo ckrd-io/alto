@@ -32,7 +32,7 @@ output "certificate_validation" {
 
 output "validator_ami_ids" {
   description = "AMI compute.tf passes to each regional validator."
-  value       = {
+  value = {
     us-east-1 = try(var.ami_ids["us-east-1"], "ami-00000000")
     us-east-2 = try(var.ami_ids["us-east-2"], "ami-00000000")
     us-west-1 = try(var.ami_ids["us-west-1"], "ami-00000000")

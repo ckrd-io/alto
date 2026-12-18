@@ -236,4 +236,9 @@ EOF
   grep -q 'lock_backup' "$script"
   grep -q 'cp "$lock_backup" "$lock"' "$script"
   grep -q 'init -backend=false -input=false' "$script"
+  # set -e does not fire inside a subshell on the left of ||, so each check
+  # must exit on its own status or a failed fmt still reports success.
+  grep -q 'fmt -check || exit' "$script"
+  grep -q 'init -backend=false -input=false || exit' "$script"
+  grep -q 'validate || exit' "$script"
 }

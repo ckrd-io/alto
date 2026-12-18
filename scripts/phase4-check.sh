@@ -54,11 +54,13 @@ fmt_validate() {
     cp "$lock" "$lock_backup"
   fi
   rc=0
+  # This subshell is on the left of ||, which disables set -e for the whole
+  # subshell. Each command exits with its own status so a failed check stops.
   (
-    cd "$dir"
-    "$tf" fmt -check
-    "$tf" init -backend=false -input=false
-    "$tf" validate
+    cd "$dir" || exit 1
+    "$tf" fmt -check || exit $?
+    "$tf" init -backend=false -input=false || exit $?
+    "$tf" validate || exit $?
   ) || rc=$?
   restore_lock
   rm -rf "${dir}/.terraform"
