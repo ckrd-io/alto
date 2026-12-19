@@ -85,3 +85,160 @@ setup() {
   [[ "$output" != *"real private-network SIGKILL assertions executed"* ]]
   grep -q '@test "finalized bytes survive SIGKILL"' "${REPO_ROOT}/tests/bats/devnet.bats"
 }
+
+teardown() {
+  if [ -n "${REPO_ROOT:-}" ]; then
+    rm -rf "${REPO_ROOT}/tmp-ssm-seed"
+  fi
+}
+
+@test "packer ami_regions covers all four US regions" {
+  hcl="${REPO_ROOT}/packer/alto.pkr.hcl"
+  regions=$(awk '
+    /ami_regions[[:space:]]*=/ {capture=1}
+    capture {print}
+    capture && /\]/ {exit}
+  ' "$hcl")
+  [ -n "$regions" ]
+  for region in us-east-1 us-east-2 us-west-1 us-west-2; do
+    [[ "$regions" == *"\"${region}\""* ]]
+  done
+}
+
+@test "ssm-seed refuses a seed directory inside the repo" {
+  stub=$(mktemp -d)
+  cat > "${stub}/aws" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >> "$AWS_STUB_LOG"
+exit 0
+EOF
+  chmod +x "${stub}/aws"
+  log=$(mktemp)
+  in_repo="${REPO_ROOT}/tmp-ssm-seed"
+  rm -rf "$in_repo"
+  mkdir -p "$in_repo"
+  printf '%s\n' 'secret-in-repo' > "${in_repo}/hosts.yaml"
+
+  run env PATH="${stub}:${PATH}" AWS_STUB_LOG="$log" "${REPO_ROOT}/scripts/ssm-seed.sh" "$in_repo"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"refusing to read seed files inside the repo"* ]]
+  [[ "$output" != *"secret-in-repo"* ]]
+  [ -f "${in_repo}/hosts.yaml" ]
+  [ ! -s "$log" ]
+
+  : > "$log"
+  run env PATH="${stub}:${PATH}" AWS_STUB_LOG="$log" "${REPO_ROOT}/scripts/ssm-seed.sh" "$REPO_ROOT"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"refusing to read seed files inside the repo"* ]]
+  [ ! -s "$log" ]
+
+  ln -s "$REPO_ROOT" "${BATS_TEST_TMPDIR}/repo-link"
+  : > "$log"
+  run env PATH="${stub}:${PATH}" AWS_STUB_LOG="$log" "${REPO_ROOT}/scripts/ssm-seed.sh" --dry-run "${BATS_TEST_TMPDIR}/repo-link"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"refusing to read seed files inside the repo"* ]]
+  [ ! -s "$log" ]
+
+  mkdir -p "${BATS_TEST_TMPDIR}/linked"
+  ln -s "${in_repo}/hosts.yaml" "${BATS_TEST_TMPDIR}/linked/hosts.yaml"
+  : > "$log"
+  run env PATH="${stub}:${PATH}" AWS_STUB_LOG="$log" "${REPO_ROOT}/scripts/ssm-seed.sh" "${BATS_TEST_TMPDIR}/linked"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"refusing to read seed files inside the repo"* ]]
+  [[ "$output" != *"secret-in-repo"* ]]
+  [ ! -s "$log" ]
+
+  rm -rf "$stub" "$log"
+}
+
+@test "ssm-seed dry-run lists parameter names and not values" {
+  outside="${BATS_TEST_TMPDIR}/seed"
+  mkdir -p "${outside}/validators/us-east-1" "${outside}/indexer" "${outside}/monitoring"
+  printf '%s\n' 'SEEDVALUE-validator' > "${outside}/validators/us-east-1/config.yaml"
+  printf '%s\n' 'SEEDVALUE-indexer' > "${outside}/indexer/config.yaml"
+  printf '%s\n' 'SEEDVALUE-monitoring' > "${outside}/monitoring/config.yaml"
+  printf '%s\n' 'SEEDVALUE-hosts' > "${outside}/hosts.yaml"
+  stub=$(mktemp -d)
+  cat > "${stub}/aws" <<'EOF'
+#!/bin/sh
+echo "aws must not run during dry-run" >&2
+exit 99
+EOF
+  chmod +x "${stub}/aws"
+  run env PATH="${stub}:${PATH}" "${REPO_ROOT}/scripts/ssm-seed.sh" --dry-run "$outside"
+  rm -rf "$stub"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"/alto/dev/validators/us-east-1/config.yaml"* ]]
+  [[ "$output" == *"/alto/dev/indexer/config.yaml"* ]]
+  [[ "$output" == *"/alto/dev/monitoring/config.yaml"* ]]
+  [[ "$output" == *"/alto/dev/hosts.yaml"* ]]
+  [[ "$output" != *"SEEDVALUE-"* ]]
+
+  # A directory whose path has the repo root as a string prefix must still be accepted.
+  base="${BATS_TEST_TMPDIR}/prefix"
+  mkdir -p "${base}/repo/scripts" "${base}/repo-outside"
+  cp "${REPO_ROOT}/scripts/ssm-seed.sh" "${base}/repo/scripts/ssm-seed.sh"
+  chmod +x "${base}/repo/scripts/ssm-seed.sh"
+  printf '%s\n' 'SEEDVALUE-prefix' > "${base}/repo-outside/hosts.yaml"
+  run "${base}/repo/scripts/ssm-seed.sh" --dry-run "${base}/repo-outside"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"/alto/dev/hosts.yaml"* ]]
+  [[ "$output" != *"SEEDVALUE-prefix"* ]]
+}
+
+@test "ssm-seed put-parameter reads the file and does not print the value" {
+  outside="${BATS_TEST_TMPDIR}/seed"
+  mkdir -p "${outside}/indexer"
+  printf '%s' 'SEEDVALUE-indexer-argv' > "${outside}/indexer/config.yaml"
+  printf '%s\n' 'SEEDVALUE-hosts-argv' > "${outside}/hosts.yaml"
+  stub=$(mktemp -d)
+  log=$(mktemp)
+  cat > "${stub}/aws" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >> "$AWS_STUB_LOG"
+exit 0
+EOF
+  chmod +x "${stub}/aws"
+  run env PATH="${stub}:${PATH}" AWS_STUB_LOG="$log" "${REPO_ROOT}/scripts/ssm-seed.sh" "$outside"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"SEEDVALUE-"* ]]
+  grep -q -- '--overwrite' "$log"
+  grep -q -- '--value file://' "$log"
+  grep -q -- '/alto/dev/indexer/config.yaml' "$log"
+  grep -q -- '/alto/dev/hosts.yaml' "$log"
+  grep -q -- '--type SecureString' "$log"
+  grep -q -- '--type String' "$log"
+  ! grep -q -- 'SEEDVALUE-' "$log"
+  rm -rf "$stub" "$log"
+}
+
+@test "phase4-check is executable and does not apply or build" {
+  script="${REPO_ROOT}/scripts/phase4-check.sh"
+  [ -f "$script" ]
+  [ -x "$script" ]
+  grep -q 'scripts/test-fast.sh' "$script"
+  grep -q 'packer validate' "$script"
+  grep -q 'indexer_binary=/dev/null' "$script"
+  grep -q 'validator_binary=/dev/null' "$script"
+  grep -q 'fmt -check' "$script"
+  grep -q 'infra/bootstrap' "$script"
+  grep -q 'infra/envs/dev' "$script"
+  ! grep -q 'apply' "$script"
+  ! grep -q 'packer build' "$script"
+  # A prior tofu init leaves registry.opentofu.org packages while the lock
+  # file names registry.terraform.io. The checker must drop those directories
+  # before the nested fast suite and restore the lock around its own init.
+  awk '
+    /^cleanup$/ { if (!seen_fast) clean_before = 1 }
+    /scripts\/test-fast\.sh/ { seen_fast = 1 }
+    END { exit (clean_before && seen_fast) ? 0 : 1 }
+  ' "$script"
+  grep -q 'lock_backup' "$script"
+  grep -q 'cp "$lock_backup" "$lock"' "$script"
+  grep -q 'init -backend=false -input=false' "$script"
+  # set -e does not fire inside a subshell on the left of ||, so each check
+  # must exit on its own status or a failed fmt still reports success.
+  grep -q 'fmt -check || exit' "$script"
+  grep -q 'init -backend=false -input=false || exit' "$script"
+  grep -q 'validate || exit' "$script"
+}

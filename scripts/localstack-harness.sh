@@ -180,6 +180,10 @@ fi
 
 # Isolate infra copy in TMP_DIR so repo working tree and real S3 backend are never touched.
 cp -a "${REPO_ROOT}/infra" "${TMP_DIR}/infra"
+# Do not reuse a provider directory copied from the repo. OpenTofu installs
+# hashicorp/aws under registry.opentofu.org, while the lock file names
+# registry.terraform.io, and init then reports that package is not cached.
+rm -rf "${TMP_DIR}/infra/bootstrap/.terraform" "${TMP_DIR}/infra/envs/dev/.terraform"
 sed '/backend "s3" {}/d' "${TMP_DIR}/infra/envs/dev/versions.tf" > "${TMP_DIR}/versions.tf"
 mv "${TMP_DIR}/versions.tf" "${TMP_DIR}/infra/envs/dev/versions.tf"
 write_override_tf "${TMP_DIR}/infra/envs/dev/localstack_override.tf" "${TMP_DIR}/terraform.tfstate"
@@ -215,7 +219,7 @@ fi
 cd "${TMP_DIR}/infra/envs/dev"
 "$TF_BIN" init -input=false -no-color >/dev/null
 "$TF_BIN" apply -auto-approve -input=false -no-color \
-  -var="ami_id=ami-12345678" \
+  -var='ami_ids={"us-east-1":"ami-12345678","us-east-2":"ami-23456789","us-west-1":"ami-3456789a","us-west-2":"ami-456789ab"}' \
   -var="route53_zone_id=${ZONE_ID}" >/dev/null
 
 vpcs=$(count_non_default_vpcs)
@@ -234,7 +238,7 @@ fi
 
 # Strict destroy: must exit 0 and leave zero managed resources.
 "$TF_BIN" destroy -auto-approve -input=false -no-color -parallelism=1 \
-  -var="ami_id=ami-12345678" \
+  -var='ami_ids={"us-east-1":"ami-12345678","us-east-2":"ami-23456789","us-west-1":"ami-3456789a","us-west-2":"ami-456789ab"}' \
   -var="route53_zone_id=${ZONE_ID}" >/dev/null
 
 post_vpcs=$(count_non_default_vpcs)

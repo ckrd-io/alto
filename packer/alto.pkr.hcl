@@ -37,6 +37,7 @@ source "amazon-ebs" "node" {
   ami_name        = "alto-dev-node-{{timestamp}}"
   instance_type   = var.instance_type
   region          = var.region
+  ami_regions     = ["us-east-1", "us-east-2", "us-west-1", "us-west-2"]
   ssh_username    = "ubuntu"
   ami_description = "Alto devnet node. Graviton 2 binaries, swap, indexer mount, Prometheus, Grafana. Role is selected by user data."
 
