@@ -1,0 +1,7 @@
+version: 1
+owns:
+  - scripts/sdlc-seat-gate.sh
+gate:
+  - sh
+  - scripts/sdlc-seat-gate.sh
+merge: signoff-merge

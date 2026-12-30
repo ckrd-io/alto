@@ -1,0 +1,10 @@
+version: 1
+human_gates: [mark]
+rules:
+  - paths:
+      - .github/
+    gates: [architect, mark]
+    note: seat signoff for the slice files
+  - paths: ["**"]
+    gates: [architect, eng, research, review]
+    note: seat signoff
