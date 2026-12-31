@@ -236,3 +236,21 @@ make_repo() {
   run "$TMP/r/scripts/repo-standard.sh"
   [ "$status" -ne 0 ]
 }
+
+@test "alto gherkin-runner fails when the matching bats test fails" {
+  make_repo "$TMP/r"
+  printf '%s\n' '@test "bound scenario" {' '  false' '}' > "$TMP/r/tests/bats/ok.bats"
+  git -C "$TMP/r" add tests/bats/ok.bats
+  git -C "$TMP/r" commit -q -m failbody
+  run "$TMP/r/scripts/gherkin-run" "$TMP/r/features"
+  [ "$status" -ne 0 ]
+}
+
+@test "alto gherkin-runner fails when the matching bats test skips" {
+  make_repo "$TMP/r"
+  printf '%s\n' '@test "bound scenario" {' '  skip "later"' '}' > "$TMP/r/tests/bats/ok.bats"
+  git -C "$TMP/r" add tests/bats/ok.bats
+  git -C "$TMP/r" commit -q -m skipbody
+  run "$TMP/r/scripts/gherkin-run" "$TMP/r/features"
+  [ "$status" -ne 0 ]
+}
