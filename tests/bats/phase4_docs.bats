@@ -107,23 +107,29 @@ make_repo() {
 
 @test "alto gherkin-runner fails on a pending step" {
   make_repo "$TMP/r"
-  printf '%s\n' 'Feature: p' '  Scenario: bound scenario' '    Given pending' > "$TMP/r/features/p.feature"
+  printf '%s\n' 'defined ^a step$' 'pending ^the implementation is not ready$' > "$TMP/r/tests/steps/default.steps"
+  printf '%s\n' 'Feature: p' '  Scenario: bound scenario' '    Given the implementation is not ready' > "$TMP/r/features/p.feature"
   run "$TMP/r/scripts/gherkin-run" "$TMP/r/features"
   [ "$status" -ne 0 ]
+  [[ "$output" == *"pending step"* ]]
 }
 
 @test "alto gherkin-runner fails on an undefined step" {
   make_repo "$TMP/r"
-  printf '%s\n' 'Feature: u' '  Scenario: unbound scenario' '    Given a step' > "$TMP/r/features/u.feature"
+  printf '%s\n' 'defined ^a step$' > "$TMP/r/tests/steps/default.steps"
+  printf '%s\n' 'Feature: u' '  Scenario: bound scenario' '    Given a step that has no definition' > "$TMP/r/features/u.feature"
   run "$TMP/r/scripts/gherkin-run" "$TMP/r/features"
   [ "$status" -ne 0 ]
+  [[ "$output" == *"undefined step"* ]]
 }
 
 @test "alto gherkin-runner fails on a skipped step" {
   make_repo "$TMP/r"
-  printf '%s\n' 'Feature: s' '  Scenario: bound scenario' '    Given skipped' > "$TMP/r/features/s.feature"
+  printf '%s\n' 'defined ^a step$' 'skipped ^the step is deferred$' > "$TMP/r/tests/steps/default.steps"
+  printf '%s\n' 'Feature: s' '  Scenario: bound scenario' '    Given the step is deferred' > "$TMP/r/features/s.feature"
   run "$TMP/r/scripts/gherkin-run" "$TMP/r/features"
   [ "$status" -ne 0 ]
+  [[ "$output" == *"skipped step"* ]]
 }
 
 @test "alto no-comments lint passes on unchanged dev branch" {
