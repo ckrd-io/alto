@@ -1,0 +1,82 @@
+defined ^AGENTS\.md\ is\ read\ at\ the\ repository\ root$
+defined ^GET\ /\ returns\ 200$
+defined ^GET\ /health\ returns\ 200$
+defined ^LocalStack\ is\ available$
+defined ^P2P\ ports\ start\ at\ 3000\ with\ stride\ 2$
+defined ^WebSocket\ does\ not\ replay\ pre\-restart\ frames$
+defined ^a\ base\ ref\ that\ does\ not\ exist$
+defined ^a\ branch\ adding\ a\ "\#\ explanatory\ comment"\ line\ to\ an\ owned\ file\ under\ scripts/$
+defined ^a\ branch\ adding\ a\ "\#\ explanatory\ comment"\ line\ to\ an\ owned\ file\ under\ tests/bats/$
+defined ^a\ branch\ adding\ a\ "\#\ shellcheck\ disable=SC2034"\ line\ to\ an\ owned\ file\ under\ scripts/$
+defined ^a\ branch\ adding\ a\ "\#!/usr/bin/env\ bash"\ line\ on\ line\ 1\ of\ a\ new\ owned\ file\ under\ scripts/$
+defined ^a\ branch\ that\ adds\ a\ code\ line\ to\ a\ file\ under\ chain/\ and\ leaves\ that\ file's\ existing\ "//"\ comments\ unchanged$
+defined ^a\ branch\ that\ adds\ a\ code\ line\ to\ a\ file\ under\ validator/\ and\ leaves\ that\ file's\ existing\ "//"\ comments\ unchanged$
+defined ^a\ branch\ that\ adds\ a\ code\ line\ to\ an\ owned\ file\ under\ scripts/\ and\ leaves\ that\ file's\ existing\ "\#"\ comments\ unchanged$
+defined ^a\ feature\ file\ containing\ only\ a\ Feature\ header\ and\ no\ scenarios\ or\ steps$
+defined ^a\ feature\ file\ whose\ only\ scenario\ has\ no\ Given,\ When,\ Then,\ And,\ or\ But\ steps$
+defined ^a\ feature\ file\ whose\ scenario\ invokes\ a\ pending\ step$
+defined ^a\ feature\ file\ whose\ scenario\ invokes\ a\ skipped\ step$
+defined ^a\ feature\ file\ whose\ scenario\ invokes\ an\ undefined\ step$
+defined ^a\ local\ deploy\ generate$
+defined ^a\ local\ deploy\ generate\ with\ 4\ peers,\ 1\ bootstrapper,\ stable\ leader\ and\ sqlite\ indexer\ with\ database\ outside\ the\ repo$
+defined ^a\ new\ websocket\ receives\ no\ pre\-kill\ frame$
+defined ^a\ working\ tree\ whose\ root\ AGENTS\.md\ omits\ the\ "comments:"\ line\ and\ keeps\ the\ "gherkin\-runner:"\ and\ "shell\-runner:"\ lines$
+defined ^a\ working\ tree\ whose\ root\ AGENTS\.md\ omits\ the\ "gherkin\-runner:"\ line\ and\ keeps\ the\ "comments:"\ and\ "shell\-runner:"\ lines$
+defined ^a\ working\ tree\ whose\ root\ AGENTS\.md\ omits\ the\ "shell\-runner:"\ line\ and\ keeps\ the\ "comments:"\ and\ "gherkin\-runner:"\ lines$
+defined ^a\ working\ tree\ with\ root\ AGENTS\.md\ removed$
+defined ^destroy\ leaves\ no\ state\ behind$
+defined ^every\ \.feature\ file\ under\ features/\ has\ at\ least\ one\ executed\ scenario$
+defined ^four\ VPCs\ are\ created$
+defined ^four\ validator\ containers\ and\ one\ indexer\ container\ running\ on\ a\ private\ network\ not\ the\ host\ network$
+defined ^infra/envs/dev\ is\ applied\ to\ LocalStack\ with\ temporary\ state$
+defined ^it\ contains\ exactly\ one\ "comments:\ upstream\-preserve"\ declaration\ line$
+defined ^it\ contains\ exactly\ one\ "gherkin\-runner:"\ line$
+defined ^it\ contains\ exactly\ one\ "shell\-runner:\ bats"\ declaration\ line$
+defined ^it\ does\ not\ contain\ neoverse\-512tvb$
+defined ^it\ exits\ 0$
+defined ^it\ exits\ non\-zero$
+defined ^it\ opens\ the\ database\ with\ WAL\ and\ synchronous=FULL$
+defined ^it\ ran\ the\ declared\ gherkin\-runner\ and\ the\ no\-comments\ lint$
+defined ^it\ refuses$
+defined ^it\ reports\ executed\ scenarios\ greater\ than\ 0\ and\ executed\ steps\ greater\ than\ 0$
+defined ^it\ sets\ CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS\ to\ include\ neoverse\-n1$
+defined ^it\ stores\ encoded\ bodies$
+defined ^its\ contents\ are\ examined$
+defined ^no\ rendered\ Markdown\ files\ exist\ beside\ features/\*\.feature$
+defined ^only\ the\ indexer\ port\ 8080\ is\ published$
+defined ^scripts/devnet\-generate\.sh\ is\ invoked\ with\ an\ output\ path\ inside\ the\ repo$
+defined ^six\ peering\ connections\ are\ created$
+defined ^stderr\ contains\ "AGENTS\.md"$
+defined ^stderr\ contains\ "comments:"$
+defined ^stderr\ contains\ "gherkin\-runner:"$
+defined ^stderr\ contains\ "shell\-runner:"$
+defined ^stderr\ names\ the\ missing\ base\ ref$
+defined ^that\ value\ does\ not\ start\ with\ "opt\-out"$
+defined ^the\ Phase\ 4\ gate\ script\ exits\ 0$
+defined ^the\ Phase\ 4\ gate\ script\ exits\ non\-zero$
+defined ^the\ Phase\ 4\ gate\ script\ runs$
+defined ^the\ Phase\ 4\ gate\ script\ runs\ on\ that\ tree$
+defined ^the\ Phase\ 4\ gate\ script\ runs\ on\ the\ dev\ tree$
+defined ^the\ bytes\ of\ GET\ /finalization/latest\ are\ captured$
+defined ^the\ bytes\ of\ GET\ /finalization/latest\ are\ unchanged$
+defined ^the\ ckrd\-io/alto\ repository\ on\ the\ dev\ integration\ branch$
+defined ^the\ command\ declared\ by\ gherkin\-runner\ runs$
+defined ^the\ command\ exits\ with\ a\ non\-zero\ status$
+defined ^the\ declared\ gherkin\-runner\ executes\ that\ feature$
+defined ^the\ declared\ gherkin\-runner\ exits\ non\-zero\ and\ the\ no\-comments\ lint\ exits\ 0$
+defined ^the\ error\ message\ contains\ "refusing\ to\ write\ keys\ inside\ the\ repo"$
+defined ^the\ existing\ "//"\ comments\ in\ that\ chain/\ file\ are\ byte\-identical\ to\ origin/dev$
+defined ^the\ existing\ "//"\ comments\ in\ that\ validator/\ file\ are\ byte\-identical\ to\ origin/dev$
+defined ^the\ file\ scripts/graviton2\.sh$
+defined ^the\ file\ scripts/phase3\-check\.sh$
+defined ^the\ indexer\ container\ is\ SIGKILLed\ and\ restarted\ against\ the\ same\ sqlite\ file$
+defined ^the\ indexer\ is\ assigned\ to\ the\ first\ count\ validators$
+defined ^the\ indexer\ is\ started\ with\ \-\-database$
+defined ^the\ network\ is\ up$
+defined ^the\ no\-comments\ lint\ exits\ non\-zero\ and\ the\ declared\ gherkin\-runner\ exits\ 0$
+defined ^the\ no\-comments\ lint\ runs\ against\ origin/dev$
+defined ^the\ no\-comments\ lint\ runs\ against\ that\ base\ ref$
+defined ^the\ output\ path\ is\ inside\ the\ repository$
+defined ^the\ repository\ root$
+defined ^the\ string\ "terraform\ apply"\ does\ not\ appear\ in\ the\ file$
+defined ^the\ value\ of\ that\ "gherkin\-runner:"\ line\ is\ a\ non\-empty\ command\ that\ can\ be\ executed$

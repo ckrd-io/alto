@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-import os
 import re
 import subprocess
 import sys
@@ -27,45 +26,56 @@ def bats_index(root):
     return found
 
 
+def load_steps(root):
+    defs = []
+    steps_dir = root / "tests" / "steps"
+    if not steps_dir.is_dir():
+        return defs
+    for path in sorted(steps_dir.glob("*.steps")):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            kind, _, pattern = line.partition(" ")
+            if kind not in {"defined", "pending", "skipped"} or not pattern:
+                continue
+            defs.append((kind, re.compile(pattern)))
+    return defs
+
+
+def step_kind(defs, text):
+    for kind, pattern in defs:
+        if pattern.fullmatch(text):
+            return kind
+    return "undefined"
+
+
 def tags_of(node):
     return {t["name"] for t in node.get("tags", [])}
 
 
 def walk_scenarios(feature):
+    background = []
     for child in feature.get("children", []):
-        if "scenario" in child:
-            yield child["scenario"]
+        if "background" in child:
+            background = child["background"].get("steps", [])
+        elif "scenario" in child:
+            yield child["scenario"], background
         elif "rule" in child:
+            rule_bg = []
             for inner in child["rule"].get("children", []):
-                if "scenario" in inner:
-                    yield inner["scenario"]
+                if "background" in inner:
+                    rule_bg = inner["background"].get("steps", [])
+                elif "scenario" in inner:
+                    yield inner["scenario"], background + rule_bg
 
-
-LOCK = Path("/tmp/alto-gherkin-running")
 
 def run_bats(path, title):
-    nested = os.environ.get("ALTO_GHERKIN_RUNNING") == "1"
-    if LOCK.exists():
-        try:
-            owner = int(LOCK.read_text(encoding="utf-8").strip())
-        except ValueError:
-            owner = -1
-        if owner != os.getpid():
-            try:
-                os.kill(owner, 0)
-                nested = True
-            except OSError:
-                pass
-    if nested and path.name == "phase4_docs.bats":
-        return "passed"
-    env = os.environ.copy()
-    env["ALTO_GHERKIN_RUNNING"] = "1"
     pattern = "^" + re.escape(title) + "$"
     proc = subprocess.run(
         ["bats", "--filter", pattern, str(path)],
         capture_output=True,
         text=True,
-        env=env,
     )
     out = proc.stdout + "\n" + proc.stderr
     if "# skip" in out:
@@ -78,18 +88,6 @@ def run_bats(path, title):
 
 
 def main(argv):
-    owned = False
-    if not LOCK.exists():
-        LOCK.write_text(str(os.getpid()), encoding="utf-8")
-        owned = True
-    try:
-        return _main(argv)
-    finally:
-        if owned and LOCK.exists():
-            LOCK.unlink()
-
-
-def _main(argv):
     root = root_dir()
     target = Path(argv[0]).resolve() if argv else root / "features"
     if target.is_file():
@@ -103,6 +101,7 @@ def _main(argv):
         print("gherkin-run: no feature files", file=sys.stderr)
         return 1
     index = bats_index(root)
+    defs = load_steps(root)
     parser = Parser()
     scenarios_n = 0
     steps_n = 0
@@ -129,10 +128,10 @@ def _main(argv):
             print(f"gherkin-run: zero executed steps in {path}", file=sys.stderr)
             failed += 1
             continue
-        for scenario in scenarios:
+        for scenario, inherited in scenarios:
             scenarios_n += 1
             name = scenario.get("name", "")
-            steps = scenario.get("steps", [])
+            steps = list(inherited) + list(scenario.get("steps", []))
             bad = False
             tags = tags_of(scenario)
             if "@pending" in tags:
@@ -141,16 +140,13 @@ def _main(argv):
             if tags & {"@skip", "@skipped"}:
                 print(f"gherkin-run: skipped scenario: {name}", file=sys.stderr)
                 bad = True
-            if not steps:
+            if not scenario.get("steps"):
                 print(f"gherkin-run: scenario has no steps: {name}", file=sys.stderr)
                 bad = True
             for step in steps:
-                text = step.get("text", "").strip().lower()
-                if text == "pending" or text.startswith("pending "):
-                    print(f"gherkin-run: pending step in scenario: {name}", file=sys.stderr)
-                    bad = True
-                if text == "skipped" or text.startswith("skipped "):
-                    print(f"gherkin-run: skipped step in scenario: {name}", file=sys.stderr)
+                kind = step_kind(defs, step.get("text", "").strip())
+                if kind != "defined":
+                    print(f"gherkin-run: {kind} step in scenario: {name}", file=sys.stderr)
                     bad = True
             if name not in index:
                 print(f"gherkin-run: undefined scenario: {name}", file=sys.stderr)

@@ -7,7 +7,7 @@ from pathlib import Path
 
 OWNED = ("scripts/", "tests/bats/")
 PRAGMA = re.compile(
-    r"^#\s*(shellcheck\b|noqa\b|type:\s*ignore\b|pragma:\s*|SPDX-License-Identifier:)",
+    r"^#\s*shellcheck\b",
     re.IGNORECASE,
 )
 

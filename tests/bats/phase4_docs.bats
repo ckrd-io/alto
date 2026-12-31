@@ -26,6 +26,8 @@ make_repo() {
   chmod +x "$dir/scripts/"* 2>/dev/null || true
   printf '%s\n' 'Feature: ok' '  Scenario: bound scenario' '    Given a step' > "$dir/features/ok.feature"
   printf '%s\n' '@test "bound scenario" {' '  true' '}' > "$dir/tests/bats/ok.bats"
+  mkdir -p "$dir/tests/steps"
+  printf '%s\n' 'defined ^a step$' > "$dir/tests/steps/default.steps"
   printf '%s\n' '#!/bin/sh' 'echo ok' > "$dir/scripts/ok.sh"
   git -C "$dir" add -A
   git -C "$dir" commit -q -m base
@@ -255,32 +257,6 @@ make_repo() {
   git -C "$TMP/r" commit -q -m skipbody
   run "$TMP/r/scripts/gherkin-run" "$TMP/r/features"
   [ "$status" -ne 0 ]
-}
-
-@test "nested gherkin-run does not re-execute phase4_docs.bats" {
-  make_repo "$TMP/r"
-  printf "%s\n" "Feature: nested" "  Scenario: nested probe" "    Given a step" > "$TMP/r/features/ok.feature"
-  python3 - "$TMP/r/tests/bats/phase4_docs.bats" << "PY2"
-import sys
-from pathlib import Path
-lines = [
-    "@test " + chr(34) + "nested probe" + chr(34) + " {",
-    "  echo run >> " + chr(34) + "$COUNT" + chr(34),
-    "  run " + chr(34) + "$BATS_TEST_DIRNAME/../../scripts/gherkin-run" + chr(34) + " " + chr(34) + "$BATS_TEST_DIRNAME/../../features" + chr(34),
-    "  [ " + chr(34) + "$status" + chr(34) + " -eq 0 ]",
-    "}",
-]
-Path(sys.argv[1]).write_text(chr(10).join(lines) + chr(10))
-PY2
-  export COUNT="$TMP/count"
-  : > "$COUNT"
-  run timeout 20 "$TMP/r/scripts/gherkin-run" "$TMP/r/features"
-  echo "STATUS=$status"
-  echo "$output"
-  echo "COUNT=$(wc -l < "$COUNT" 2>/dev/null || echo missing)"
-  cat "$TMP/r/tests/bats/phase4_docs.bats"
-  [ "$status" -eq 0 ]
-  [ "$(wc -l < "$COUNT")" -eq 1 ]
 }
 
 @test "runner executes the bound bats test even when a nested-run marker is set" {
