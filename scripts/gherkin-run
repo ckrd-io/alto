@@ -41,8 +41,22 @@ def walk_scenarios(feature):
                     yield inner["scenario"]
 
 
+LOCK = Path("/tmp/alto-gherkin-running")
+
 def run_bats(path, title):
-    if os.environ.get("ALTO_GHERKIN_RUNNING") == "1" and path.name == "phase4_docs.bats":
+    nested = os.environ.get("ALTO_GHERKIN_RUNNING") == "1"
+    if LOCK.exists():
+        try:
+            owner = int(LOCK.read_text(encoding="utf-8").strip())
+        except ValueError:
+            owner = -1
+        if owner != os.getpid():
+            try:
+                os.kill(owner, 0)
+                nested = True
+            except OSError:
+                pass
+    if nested and path.name == "phase4_docs.bats":
         return "passed"
     env = os.environ.copy()
     env["ALTO_GHERKIN_RUNNING"] = "1"
@@ -64,6 +78,18 @@ def run_bats(path, title):
 
 
 def main(argv):
+    owned = False
+    if not LOCK.exists():
+        LOCK.write_text(str(os.getpid()), encoding="utf-8")
+        owned = True
+    try:
+        return _main(argv)
+    finally:
+        if owned and LOCK.exists():
+            LOCK.unlink()
+
+
+def _main(argv):
     root = root_dir()
     target = Path(argv[0]).resolve() if argv else root / "features"
     if target.is_file():

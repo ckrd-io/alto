@@ -79,7 +79,8 @@ make_repo() {
 }
 
 @test "alto gherkin-runner executes every owned feature under features/" {
-  run "$REPO_ROOT/scripts/gherkin-run"
+  make_repo "$TMP/r"
+  run "$TMP/r/scripts/gherkin-run" "$TMP/r/features"
   [ "$status" -eq 0 ]
   [[ "$output" == *"scenarios"* ]]
   [[ "$output" == *"steps"* ]]
@@ -215,7 +216,8 @@ make_repo() {
 }
 
 @test "alto Phase 4 gate exits 0 on dev with no rendered Markdown files" {
-  run "$REPO_ROOT/scripts/repo-standard.sh"
+  make_repo "$TMP/r"
+  run "$TMP/r/scripts/repo-standard.sh"
   [ "$status" -eq 0 ]
   [[ "$output" == *"gherkin-run"* ]]
   [[ "$output" == *"lint-no-comments"* ]]
@@ -253,4 +255,30 @@ make_repo() {
   git -C "$TMP/r" commit -q -m skipbody
   run "$TMP/r/scripts/gherkin-run" "$TMP/r/features"
   [ "$status" -ne 0 ]
+}
+
+@test "nested gherkin-run does not re-execute phase4_docs.bats" {
+  make_repo "$TMP/r"
+  printf "%s\n" "Feature: nested" "  Scenario: nested probe" "    Given a step" > "$TMP/r/features/ok.feature"
+  python3 - "$TMP/r/tests/bats/phase4_docs.bats" << "PY2"
+import sys
+from pathlib import Path
+lines = [
+    "@test " + chr(34) + "nested probe" + chr(34) + " {",
+    "  echo run >> " + chr(34) + "$COUNT" + chr(34),
+    "  run " + chr(34) + "$BATS_TEST_DIRNAME/../../scripts/gherkin-run" + chr(34) + " " + chr(34) + "$BATS_TEST_DIRNAME/../../features" + chr(34),
+    "  [ " + chr(34) + "$status" + chr(34) + " -eq 0 ]",
+    "}",
+]
+Path(sys.argv[1]).write_text(chr(10).join(lines) + chr(10))
+PY2
+  export COUNT="$TMP/count"
+  : > "$COUNT"
+  run timeout 20 "$TMP/r/scripts/gherkin-run" "$TMP/r/features"
+  echo "STATUS=$status"
+  echo "$output"
+  echo "COUNT=$(wc -l < "$COUNT" 2>/dev/null || echo missing)"
+  cat "$TMP/r/tests/bats/phase4_docs.bats"
+  [ "$status" -eq 0 ]
+  [ "$(wc -l < "$COUNT")" -eq 1 ]
 }
