@@ -15,7 +15,8 @@ if [ ! -x "$bats_bin" ]; then
   echo "missing bats from install-dev-tools" >&2
   exit 1
 fi
-"$bats_bin" "${root}/tests/bats/scripts.bats" "${root}/tests/bats/spec_is_source.bats"
+"$bats_bin" "${root}/tests/bats/scripts.bats" "${root}/tests/bats/spec_is_source.bats" "${root}/tests/bats/phase4_docs.bats"
+"${root}/scripts/repo-standard.sh"
 
 # Prefer terraform; fall back to tofu where terraform is not installed.
 if command -v terraform >/dev/null 2>&1; then
