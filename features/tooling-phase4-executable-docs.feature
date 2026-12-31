@@ -12,35 +12,41 @@ Feature: Phase 4 executable docs and comment policy enforcement in alto (dev bra
       And it contains exactly one "gherkin-runner:" line with a non-empty command or "opt-out (<reason>)"
       And it contains a "shell-runner: bats" declaration line
 
-    Scenario: alto check fails closed when root AGENTS.md is missing
+    Scenario: alto gate fails closed when root AGENTS.md is missing
       Given a working tree with root AGENTS.md removed
-      When check-repo-standard.sh runs on that tree
+      When the Phase 4 gate script runs on that tree
       Then it exits non-zero
 
-  Rule: The declared Gherkin runner executes owned dev features and fails closed on vacuous green
+    Scenario: alto gate fails closed when root AGENTS.md omits comments or gherkin-runner
+      Given a working tree whose root AGENTS.md omits the "comments:" or "gherkin-runner:" line
+      When the Phase 4 gate script runs on that tree
+      Then it exits non-zero
 
-    Scenario: alto gherkin-runner executes owned features and reports non-zero steps
+  Rule: The declared Gherkin runner executes every owned dev feature and fails closed on vacuous green
+
+    Scenario: alto gherkin-runner executes every owned feature under features/
       When the command declared by gherkin-runner runs
       Then it exits 0
+      And every .feature file under features/ has at least one executed scenario
       And it reports executed scenarios greater than 0 and executed steps greater than 0
 
-    Scenario: alto gherkin-runner fails on zero executed steps
-      Given a feature file with zero executed steps
+    Scenario: alto gherkin-runner fails on an empty feature file with no scenarios
+      Given a feature file containing only a Feature header and no scenarios or steps
       When the declared gherkin-runner executes that feature
       Then it exits non-zero
 
     Scenario: alto gherkin-runner fails on a pending step
-      Given a feature file with a pending step
+      Given a feature file whose scenario invokes a pending step
       When the declared gherkin-runner executes that feature
       Then it exits non-zero
 
     Scenario: alto gherkin-runner fails on an undefined step
-      Given a feature file with an undefined step
+      Given a feature file whose scenario invokes an undefined step
       When the declared gherkin-runner executes that feature
       Then it exits non-zero
 
     Scenario: alto gherkin-runner fails on a skipped step
-      Given a feature file with a skipped step
+      Given a feature file whose scenario invokes a skipped step
       When the declared gherkin-runner executes that feature
       Then it exits non-zero
 
@@ -72,9 +78,10 @@ Feature: Phase 4 executable docs and comment policy enforcement in alto (dev bra
       Then it exits non-zero
       And stderr names the missing base ref
 
-  Rule: Repo conformance passes without requiring rendered Markdown for upstream fork
+  Rule: Phase 4 gate passes on dev without requiring rendered Markdown for this upstream fork
 
-    Scenario: alto check-repo-standard exits 0 on dev without requiring rendered Markdown
-      When check-repo-standard.sh runs on the dev tree with no rendered Markdown files beside features/*.feature
-      Then the declared gherkin-runner exits 0
-      And the no-comments lint exits 0
+    Scenario: alto Phase 4 gate exits 0 on dev with no rendered Markdown files
+      Given no rendered Markdown files exist beside features/*.feature
+      When the Phase 4 gate script runs on the dev tree
+      Then the Phase 4 gate script exits 0
+      And it ran the declared gherkin-runner and the no-comments lint
