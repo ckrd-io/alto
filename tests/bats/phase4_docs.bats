@@ -282,3 +282,73 @@ PY2
   [ "$status" -eq 0 ]
   [ "$(wc -l < "$COUNT")" -eq 1 ]
 }
+
+@test "runner executes the bound bats test even when a nested-run marker is set" {
+  make_repo "$TMP/r"
+  rm -f "$TMP/r/tests/bats/ok.bats"
+  python3 - "$TMP/r/tests/bats/phase4_docs.bats" << 'PY2'
+import sys
+from pathlib import Path
+q = chr(34)
+lines = [
+    "@test " + q + "bound scenario" + q + " {",
+    "  echo ran >> " + q + "$COUNT" + q,
+    "}",
+]
+Path(sys.argv[1]).write_text(chr(10).join(lines) + chr(10))
+PY2
+  export COUNT="$TMP/count"
+  : > "$COUNT"
+  export ALTO_GHERKIN_RUNNING=1
+  printf '%s
+' "1" > /tmp/alto-gherkin-running
+  run "$TMP/r/scripts/gherkin-run" "$TMP/r/features"
+  [ "$status" -eq 0 ]
+  [ "$(wc -l < "$COUNT")" -eq 1 ]
+}
+
+@test "undefined step inside a bound scenario fails" {
+  make_repo "$TMP/r"
+  mkdir -p "$TMP/r/tests/steps"
+  printf '%s
+' 'defined ^a step$' > "$TMP/r/tests/steps/default.steps"
+  printf '%s
+' 'Feature: u' '  Scenario: bound scenario' '    Given a step that has no definition' > "$TMP/r/features/ok.feature"
+  run "$TMP/r/scripts/gherkin-run" "$TMP/r/features"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"undefined step"* ]]
+}
+
+@test "pending step inside a bound scenario fails" {
+  make_repo "$TMP/r"
+  mkdir -p "$TMP/r/tests/steps"
+  printf '%s
+' 'defined ^a step$' 'pending ^the implementation is not ready$' > "$TMP/r/tests/steps/default.steps"
+  printf '%s
+' 'Feature: p' '  Scenario: bound scenario' '    Given the implementation is not ready' > "$TMP/r/features/ok.feature"
+  run "$TMP/r/scripts/gherkin-run" "$TMP/r/features"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"pending step"* ]]
+}
+
+@test "skipped step inside a bound scenario fails" {
+  make_repo "$TMP/r"
+  mkdir -p "$TMP/r/tests/steps"
+  printf '%s
+' 'defined ^a step$' 'skipped ^the step is deferred$' > "$TMP/r/tests/steps/default.steps"
+  printf '%s
+' 'Feature: s' '  Scenario: bound scenario' '    Given the step is deferred' > "$TMP/r/features/ok.feature"
+  run "$TMP/r/scripts/gherkin-run" "$TMP/r/features"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"skipped step"* ]]
+}
+
+@test "no-comments lint rejects noqa, type ignore, pragma, and SPDX comments" {
+  make_repo "$TMP/r"
+  printf '%s
+' '# noqa' '# type: ignore' '# pragma: no cover' '# SPDX-License-Identifier: MIT' >> "$TMP/r/scripts/ok.sh"
+  git -C "$TMP/r" add scripts/ok.sh
+  git -C "$TMP/r" commit -q -m extras
+  run "$TMP/r/scripts/lint-no-comments" --base origin/dev
+  [ "$status" -ne 0 ]
+}
