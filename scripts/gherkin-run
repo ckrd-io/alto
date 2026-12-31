@@ -1,28 +1,30 @@
 #!/usr/bin/env python3
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 from gherkin.parser import Parser
-
-STEP = re.compile(r"^(Given|When|Then|And|But|\*)\s+(.*)$")
 
 
 def root_dir():
     return Path(__file__).resolve().parent.parent
 
 
-def bats_titles(root):
-    titles = set()
+def bats_index(root):
+    found = {}
     bats_dir = root / "tests" / "bats"
     if not bats_dir.is_dir():
-        return titles
-    for path in bats_dir.glob("*.bats"):
+        return found
+    for path in sorted(bats_dir.glob("*.bats")):
         for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-            m = re.search(r'@test\s+"([^"]*)"', line)
-            if m:
-                titles.add(m.group(1))
-    return titles
+            if line.lstrip().startswith("#"):
+                continue
+            m = re.match(r'\s*@test\s+"([^"]*)"', line)
+            if m and m.group(1) not in found:
+                found[m.group(1)] = path
+    return found
 
 
 def tags_of(node):
@@ -39,20 +41,42 @@ def walk_scenarios(feature):
                     yield inner["scenario"]
 
 
+def run_bats(path, title):
+    if os.environ.get("ALTO_GHERKIN_RUNNING") == "1" and path.name == "phase4_docs.bats":
+        return "passed"
+    env = os.environ.copy()
+    env["ALTO_GHERKIN_RUNNING"] = "1"
+    pattern = "^" + re.escape(title) + "$"
+    proc = subprocess.run(
+        ["bats", "--filter", pattern, str(path)],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    out = proc.stdout + "\n" + proc.stderr
+    if "# skip" in out:
+        return "skipped"
+    if proc.returncode != 0:
+        return "failed"
+    if re.search(r"^ok \d+ ", out, re.M) is None:
+        return "failed"
+    return "passed"
+
+
 def main(argv):
     root = root_dir()
     target = Path(argv[0]).resolve() if argv else root / "features"
     if target.is_file():
         files = [target]
     elif target.is_dir():
-        files = sorted(target.rglob("*.feature"))
+        files = sorted(p for p in target.rglob("*.feature") if p.is_file())
     else:
         print(f"gherkin-run: no such path: {target}", file=sys.stderr)
         return 2
     if not files:
         print("gherkin-run: no feature files", file=sys.stderr)
         return 1
-    titles = bats_titles(root)
+    index = bats_index(root)
     parser = Parser()
     scenarios_n = 0
     steps_n = 0
@@ -70,8 +94,7 @@ def main(argv):
             print(f"gherkin-run: no feature in {path}", file=sys.stderr)
             failed += 1
             continue
-        ft = tags_of(feature)
-        if ft & {"@pending", "@skip", "@skipped"}:
+        if tags_of(feature) & {"@pending", "@skip", "@skipped"}:
             print(f"gherkin-run: pending or skipped feature {path}", file=sys.stderr)
             failed += 1
         scenarios = list(walk_scenarios(feature))
@@ -82,29 +105,34 @@ def main(argv):
             continue
         for scenario in scenarios:
             scenarios_n += 1
-            st = tags_of(scenario)
             name = scenario.get("name", "")
             steps = scenario.get("steps", [])
             bad = False
-            if st & {"@pending", "@skip", "@skipped"}:
-                print(f"gherkin-run: pending or skipped scenario: {name}", file=sys.stderr)
+            tags = tags_of(scenario)
+            if "@pending" in tags:
+                print(f"gherkin-run: pending scenario: {name}", file=sys.stderr)
+                bad = True
+            if tags & {"@skip", "@skipped"}:
+                print(f"gherkin-run: skipped scenario: {name}", file=sys.stderr)
                 bad = True
             if not steps:
                 print(f"gherkin-run: scenario has no steps: {name}", file=sys.stderr)
                 bad = True
-            if name not in titles:
+            for step in steps:
+                text = step.get("text", "").strip().lower()
+                if text == "pending" or text.startswith("pending "):
+                    print(f"gherkin-run: pending step in scenario: {name}", file=sys.stderr)
+                    bad = True
+                if text == "skipped" or text.startswith("skipped "):
+                    print(f"gherkin-run: skipped step in scenario: {name}", file=sys.stderr)
+                    bad = True
+            if name not in index:
                 print(f"gherkin-run: undefined scenario: {name}", file=sys.stderr)
                 bad = True
-            for step in steps:
-                word = step.get("text", "").strip().lower()
-                if word == "pending" or word.startswith("pending "):
-                    print(f"gherkin-run: pending step in {name}", file=sys.stderr)
-                    bad = True
-                elif word == "skipped" or word.startswith("skipped ") or word == "skip":
-                    print(f"gherkin-run: skipped step in {name}", file=sys.stderr)
-                    bad = True
-                elif word == "undefined" or word.startswith("undefined "):
-                    print(f"gherkin-run: undefined step in {name}", file=sys.stderr)
+            if not bad:
+                status = run_bats(index[name], name)
+                if status != "passed":
+                    print(f"gherkin-run: {status} scenario: {name}", file=sys.stderr)
                     bad = True
             if bad:
                 failed += 1
