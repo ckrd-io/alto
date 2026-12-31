@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+import re
+import sys
+from pathlib import Path
+
+from gherkin.parser import Parser
+
+STEP = re.compile(r"^(Given|When|Then|And|But|\*)\s+(.*)$")
+
+
+def root_dir():
+    return Path(__file__).resolve().parent.parent
+
+
+def bats_titles(root):
+    titles = set()
+    bats_dir = root / "tests" / "bats"
+    if not bats_dir.is_dir():
+        return titles
+    for path in bats_dir.glob("*.bats"):
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            m = re.search(r'@test\s+"([^"]*)"', line)
+            if m:
+                titles.add(m.group(1))
+    return titles
+
+
+def tags_of(node):
+    return {t["name"] for t in node.get("tags", [])}
+
+
+def walk_scenarios(feature):
+    for child in feature.get("children", []):
+        if "scenario" in child:
+            yield child["scenario"]
+        elif "rule" in child:
+            for inner in child["rule"].get("children", []):
+                if "scenario" in inner:
+                    yield inner["scenario"]
+
+
+def main(argv):
+    root = root_dir()
+    target = Path(argv[0]).resolve() if argv else root / "features"
+    if target.is_file():
+        files = [target]
+    elif target.is_dir():
+        files = sorted(target.rglob("*.feature"))
+    else:
+        print(f"gherkin-run: no such path: {target}", file=sys.stderr)
+        return 2
+    if not files:
+        print("gherkin-run: no feature files", file=sys.stderr)
+        return 1
+    titles = bats_titles(root)
+    parser = Parser()
+    scenarios_n = 0
+    steps_n = 0
+    failed = 0
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        try:
+            doc = parser.parse(text)
+        except Exception as exc:
+            print(f"gherkin-run: invalid Gherkin in {path}: {exc}", file=sys.stderr)
+            failed += 1
+            continue
+        feature = doc.get("feature")
+        if not feature:
+            print(f"gherkin-run: no feature in {path}", file=sys.stderr)
+            failed += 1
+            continue
+        ft = tags_of(feature)
+        if ft & {"@pending", "@skip", "@skipped"}:
+            print(f"gherkin-run: pending or skipped feature {path}", file=sys.stderr)
+            failed += 1
+        scenarios = list(walk_scenarios(feature))
+        executed_here = 0
+        if not scenarios:
+            print(f"gherkin-run: zero executed steps in {path}", file=sys.stderr)
+            failed += 1
+            continue
+        for scenario in scenarios:
+            scenarios_n += 1
+            st = tags_of(scenario)
+            name = scenario.get("name", "")
+            steps = scenario.get("steps", [])
+            bad = False
+            if st & {"@pending", "@skip", "@skipped"}:
+                print(f"gherkin-run: pending or skipped scenario: {name}", file=sys.stderr)
+                bad = True
+            if not steps:
+                print(f"gherkin-run: scenario has no steps: {name}", file=sys.stderr)
+                bad = True
+            if name not in titles:
+                print(f"gherkin-run: undefined scenario: {name}", file=sys.stderr)
+                bad = True
+            for step in steps:
+                word = step.get("text", "").strip().lower()
+                if word == "pending" or word.startswith("pending "):
+                    print(f"gherkin-run: pending step in {name}", file=sys.stderr)
+                    bad = True
+                elif word == "skipped" or word.startswith("skipped ") or word == "skip":
+                    print(f"gherkin-run: skipped step in {name}", file=sys.stderr)
+                    bad = True
+                elif word == "undefined" or word.startswith("undefined "):
+                    print(f"gherkin-run: undefined step in {name}", file=sys.stderr)
+                    bad = True
+            if bad:
+                failed += 1
+            else:
+                executed_here += 1
+                steps_n += len(steps)
+        if executed_here == 0:
+            print(f"gherkin-run: no executed scenario in {path}", file=sys.stderr)
+            failed += 1
+    passed = scenarios_n - failed if failed <= scenarios_n else 0
+    print(f"{scenarios_n} scenarios ({passed} passed, {failed} failed)")
+    print(f"{steps_n} steps")
+    if failed or steps_n == 0 or scenarios_n == 0:
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

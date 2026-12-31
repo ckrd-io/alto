@@ -1,4 +1,4 @@
-@phase4 @pending
+@phase4
 Feature: Phase 4 executable docs and comment policy enforcement in alto (dev branch)
 
   Background:

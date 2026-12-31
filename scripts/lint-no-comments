@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+import argparse
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+OWNED = ("scripts/", "tests/bats/")
+PRAGMA = re.compile(
+    r"^#\s*(shellcheck\b|noqa\b|type:\s*ignore\b|pragma:\s*|SPDX-License-Identifier:)",
+    re.IGNORECASE,
+)
+
+
+def owned(path):
+    return path.startswith(OWNED) and (path.endswith((".sh", ".bash", ".bats")) or path.startswith("scripts/"))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--base", required=True)
+    args = ap.parse_args()
+    root = Path(__file__).resolve().parent.parent
+    probe = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--verify", args.base],
+        capture_output=True,
+        text=True,
+    )
+    if probe.returncode != 0:
+        print(f"lint-no-comments: missing base ref: {args.base}", file=sys.stderr)
+        return 2
+    diff = subprocess.run(
+        ["git", "-C", str(root), "diff", "--unified=0", args.base, "--"],
+        capture_output=True,
+        text=True,
+    )
+    if diff.returncode != 0:
+        print(diff.stderr, file=sys.stderr)
+        return 2
+    path = None
+    new_line = 0
+    bad = 0
+    for line in diff.stdout.splitlines():
+        if line.startswith("+++ "):
+            path = line[6:] if line.startswith("+++ b/") else line[4:]
+            continue
+        if line.startswith("@@"):
+            m = re.search(r"\+(\d+)", line)
+            new_line = int(m.group(1)) if m else 0
+            continue
+        if line.startswith("+") and not line.startswith("+++"):
+            text = line[1:]
+            current = new_line
+            new_line += 1
+            if path is None or not owned(path):
+                continue
+            stripped = text.lstrip()
+            if not stripped.startswith("#"):
+                continue
+            if current == 1 and stripped.startswith("#!"):
+                continue
+            if PRAGMA.match(stripped):
+                continue
+            print(f"lint-no-comments: new comment in {path}:{current}: {stripped}", file=sys.stderr)
+            bad += 1
+        elif line.startswith("-"):
+            continue
+        else:
+            new_line += 1
+    if bad:
+        return 1
+    print("lint-no-comments: ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
