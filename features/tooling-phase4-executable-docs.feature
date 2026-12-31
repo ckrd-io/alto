@@ -6,21 +6,41 @@ Feature: Phase 4 executable docs and comment policy enforcement in alto (dev bra
 
   Rule: Root AGENTS.md declares upstream-preserve comment policy and Gherkin runner
 
-    Scenario: alto root AGENTS.md declares upstream-preserve and one gherkin-runner
+    Scenario: alto root AGENTS.md declares upstream-preserve, non-empty gherkin-runner, and bats
       When AGENTS.md is read at the repository root
-      Then it contains "comments: upstream-preserve"
-      And it contains exactly one "gherkin-runner:" declaration
-      And it contains "shell-runner: bats"
+      Then it contains a "comments: upstream-preserve" declaration line
+      And it contains exactly one "gherkin-runner:" line with a non-empty command or "opt-out (<reason>)"
+      And it contains a "shell-runner: bats" declaration line
+
+    Scenario: alto check fails closed when root AGENTS.md is missing
+      Given a working tree with root AGENTS.md removed
+      When check-repo-standard.sh runs on that tree
+      Then it exits non-zero
 
   Rule: The declared Gherkin runner executes owned dev features and fails closed on vacuous green
 
     Scenario: alto gherkin-runner executes owned features and reports non-zero steps
       When the command declared by gherkin-runner runs
       Then it exits 0
-      And it reports executed scenarios and steps greater than 0
+      And it reports executed scenarios greater than 0 and executed steps greater than 0
 
-    Scenario: alto gherkin-runner fails on zero executed steps, pending, undefined, or skipped
-      Given a feature with zero executed steps or a pending, undefined, or skipped step
+    Scenario: alto gherkin-runner fails on zero executed steps
+      Given a feature file with zero executed steps
+      When the declared gherkin-runner executes that feature
+      Then it exits non-zero
+
+    Scenario: alto gherkin-runner fails on a pending step
+      Given a feature file with a pending step
+      When the declared gherkin-runner executes that feature
+      Then it exits non-zero
+
+    Scenario: alto gherkin-runner fails on an undefined step
+      Given a feature file with an undefined step
+      When the declared gherkin-runner executes that feature
+      Then it exits non-zero
+
+    Scenario: alto gherkin-runner fails on a skipped step
+      Given a feature file with a skipped step
       When the declared gherkin-runner executes that feature
       Then it exits non-zero
 
@@ -30,15 +50,21 @@ Feature: Phase 4 executable docs and comment policy enforcement in alto (dev bra
       When the no-comments lint runs against origin/dev
       Then it exits 0
 
-    Scenario: alto no-comments lint rejects new explanatory comments in owned additions on dev
-      Given a branch adding an explanatory comment line to an owned file on dev
+    Scenario: alto no-comments lint rejects a new explanatory comment in owned shell or bats additions
+      Given a branch adding a "# explanatory comment" line to an owned file under scripts/ or tests/bats/
       When the no-comments lint runs against origin/dev
       Then it exits non-zero
 
-    Scenario: alto no-comments lint preserves upstream comments on main and untouched upstream code
-      Given untouched upstream files containing comments
+    Scenario: alto no-comments lint permits shebangs and shellcheck directives in owned additions
+      Given a branch adding a "#!/usr/bin/env bash" line on line 1 and a "# shellcheck disable=SC2034" pragma under scripts/
       When the no-comments lint runs against origin/dev
-      Then upstream comments are not flagged or stripped
+      Then it exits 0
+
+    Scenario: alto no-comments lint preserves existing comments in upstream Rust trees
+      Given a branch whose diff touches an upstream file under chain/ or validator/ without stripping its existing "//" comments
+      When the no-comments lint runs against origin/dev
+      Then it exits 0
+      And existing "//" comments in chain/ and validator/ remain intact
 
     Scenario: alto no-comments lint fails closed on a missing base ref
       Given a base ref that does not exist
@@ -48,6 +74,7 @@ Feature: Phase 4 executable docs and comment policy enforcement in alto (dev bra
 
   Rule: Repo conformance passes without requiring rendered Markdown for upstream fork
 
-    Scenario: alto suite runs the Phase 4 gates and passes check-repo-standard
-      When the Phase 4 gate check runs on dev
-      Then the declared gherkin-runner and no-comments lint pass
+    Scenario: alto check-repo-standard exits 0 on dev without requiring rendered Markdown
+      When check-repo-standard.sh runs on the dev tree with no rendered Markdown files beside features/*.feature
+      Then the declared gherkin-runner exits 0
+      And the no-comments lint exits 0
