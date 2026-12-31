@@ -5,3 +5,5 @@ gate:
   - sh
   - scripts/sdlc-seat-gate.sh
 merge: signoff-merge
+targets:
+  - dev
